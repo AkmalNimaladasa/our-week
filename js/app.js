@@ -219,10 +219,10 @@ function career(me) {
 
   <section><h2>What we found</h2><ul class="facts">
   <li>Sunday pathway: <b>Sundays for 3 months</b>, lab sessions on-site. Covers PCR, recombinant DNA, gel electrophoresis, lab data and QC/QA, SOP writing and lab documentation. <a href="https://internships.bioloomislands.com/#sunday-pathway" target="_blank" rel="noopener">Source</a></li>
-  <li>Every pathway has 1 mentor per 3–5 interns, monthly one-to-ones, a completion certificate and a mentor evaluation report. Current intake: December 2026. Apply by emailing a CV to careers@bioloomislands.com (they say they reply within 5 working days).</li>
+  <li>Every pathway has 1 mentor per 3–5 interns, monthly one-to-ones, a completion certificate and a mentor evaluation report. Current intake: December 2026.</li>
   <li>Other options there: a Saturday pathway (synthetic biology design, can be online, but she works Saturday mornings) and a Mon–Fri full internship (clashes with work).</li>
   <li>The company is young: founded 2024–25, 1–10 staff, first intern cohort in March 2026. It's a real lab, but the certificate isn't widely known yet. <a href="https://www.linkedin.com/company/bioloom-islands" target="_blank" rel="noopener">LinkedIn</a></li>
-  <li><b>The fee and whether there's any stipend aren't published.</b> Ask before deciding.</li>
+  <li><b>The fee and whether there's any stipend aren't published.</b> Enter it below once you know it.</li>
   <li>Biomedical scientist pay in Sri Lanka: about LKR 60k–90k a month at entry level (<a href="https://www.paths.lk/career-paths/biomedical-scientist" target="_blank" rel="noopener">paths.lk</a>) or LKR 80k–130k (<a href="https://www.salarylk.com/biomedical-scientist-salary-in-sri-lanka/" target="_blank" rel="noopener">SalaryLK</a>). These are estimates from career sites, not official figures. paths.lk also lists SLMC registration and an internship during the degree as expected for hospital lab jobs.</li>
   </ul></section>
 
@@ -246,7 +246,7 @@ function career(me) {
   <tr class="tot"><td>Total</td><td>/ ${maxT}</td>${totals.map(t => `<td><b>${t}</b></td>`).join('')}</tr></tbody></table></div>
   ${best ? `<p>Highest score: <b>${esc(best)}</b></p>` : ''}</section>
 
-  <section><h2>Ask BioLoom before deciding</h2><ul class="list check">${[
+  <section><h2>Things to find out</h2><ul class="list check">${[
     'What is the fee for the Sunday pathway? Any stipend, discount or payment plan?',
     'Exact Sunday hours and lab location (travel time from home)?',
     'Can she miss a Sunday near ICBT exams or practicals and make it up later?',
@@ -254,7 +254,7 @@ function career(me) {
     'Will ICBT accept it as placement or work experience? (Ask ICBT too.)',
     'What have past interns done after finishing (jobs, references, publications)?'
   ].map((q, i) => `<li><label class="chk"><input type="checkbox" data-q="${i}" ${S.get('jumana', 'roiQ' + i, false) ? 'checked' : ''}> ${q}</label></li>`).join('')}</ul>
-  <a class="btn ghost" href="mailto:careers@bioloomislands.com?subject=${encodeURIComponent('Sunday Molecular Diagnostics pathway – questions')}&body=${encodeURIComponent('Hello BioLoom Islands,\n\nI am a BSc (Hons) Biomedical Science student at ICBT and I am interested in the Sunday Molecular Diagnostics & Laboratory pathway. Before applying, could you tell me:\n\n1. The programme fee and any payment plan\n2. The exact Sunday hours and lab location\n3. Whether sessions missed for university exams can be made up\n4. The start date of the next Sunday intake\n\nThank you,\nJumana')}">Draft the email</a></section>
+  </section>
   <section><h2>Notes</h2><textarea id="notes" rows="4" placeholder="What she's thinking">${esc(S.get('jumana', 'roiNotes', ''))}</textarea></section>`, me);
   $('#roi', el).addEventListener('change', e => { const f = formData(e.currentTarget); Object.keys(f).forEach(k => { f[k] = f[k] === '' ? '' : +f[k]; }); S.set('jumana', 'roi', f); reloadKeep(); });
   on(el, 'change', '[data-s]', (e, t) => { const [k, c] = t.dataset.s.split('|'); const all = S.get('jumana', 'roiScores', {}); all[k] = Object.assign({}, all[k], { [c]: Math.max(1, Math.min(5, +t.value || 0)) || '' }); S.set('jumana', 'roiScores', all); reloadKeep(); });

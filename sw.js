@@ -1,5 +1,5 @@
-const CACHE = 'ourweek-v1';
-const SHELL = ['./', 'index.html', 'css/style.css?v=1', 'js/sync.js?v=1', 'js/app.js?v=1', 'manifest.webmanifest', 'icons/icon-192.png'];
+const CACHE = 'ourweek-v2';
+const SHELL = ['./', 'index.html', 'css/style.css?v=2', 'js/sync.js?v=2', 'js/app.js?v=2', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
