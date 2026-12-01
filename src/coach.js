@@ -16,7 +16,11 @@ const COLLS = {
   students: ['jumana', 'tutoring students: name, subject, rate, next'],
   sessions: ['jumana', 'tutoring sessions: sid(student id), date, amount, paid'],
   leads: ['akmal', 'income leads: name, what, value, stage(lead|quoted|won|paid|lost), next, paidOn'],
-  notes: ['me', 'coach notes/insights for the current user: text']
+  notes: ['me', 'coach notes/insights for the current user: text'],
+  plants: ['shared', 'plants: name, nick, emoji, water (days), feed (days), light, care [tips], log [[date, kind, who]]'],
+  accounts: ['money', 'money accounts: name, kind(cash|bank|emergency|education|home|sinking), bal'],
+  debts: ['money', 'debts: name, kind(card|personal|leasing|family|study|other|home), bal, start, min, rate'],
+  invest: ['money', 'investments: name, type, invested, value']
 };
 const SETTINGS = { tutor_rate: ['jumana', 'rate'], income_target: ['akmal', 'target'], meals: ['shared', 'meals'], career_inputs: ['jumana', 'roi'], career_notes: ['jumana', 'roiNotes'] };
 function coachTools() {
@@ -34,7 +38,12 @@ function coachTools() {
     T('save_item', 'Generic create-or-update for ANY collection. Pass id to update (merges fields), omit id to create. Collections: ' + Object.entries(COLLS).map(([k, v]) => k + ' (' + v[1] + ')').join('; '), { collection: { type: 'string', enum: Object.keys(COLLS) }, id: str('omit to create'), fields: { type: 'object' } }, ['collection', 'fields']),
     T('delete_items', 'Delete items by id from any collection. Only when the user clearly asks.', { collection: { type: 'string', enum: Object.keys(COLLS) }, ids: arr({ type: 'string' }) }, ['collection', 'ids']),
     T('set_setting', 'Change a setting. tutor_rate (LKR per session), income_target (LKR/month), meals (object d0..d6 → dinner text), career_inputs (object: fee, weeks, hours, travel, lostSessions, salary, monthsSooner, uplift, hourValue), career_notes (text).', { key: { type: 'string', enum: Object.keys(SETTINGS) }, value: {} }, ['key', 'value']),
-    T('open_screen', 'Navigate the app to a screen so the user sees the result.', { screen: { type: 'string', enum: ['home', 'plan', 'week', 'habits', 'us', 'us?t=notes', 'us?t=know', 'us?t=dates', 'us?t=rewards', 'shop', 'tutor', 'career', 'income', 'settings'] } }, ['screen'])
+    T('log_money', 'Log income or spending. Expense cats: ' + EXP_CATS.map(c => c[0]).join('|') + '. Income cats: ' + INC_CATS.map(c => c[0]).join('|'), { type: { type: 'string', enum: ['expense', 'income'] }, amount: num('LKR'), cat: str(''), note: str(''), date: str('YYYY-MM-DD'), who: { type: 'string', enum: ['akmal', 'jumana'] } }, ['type', 'amount']),
+    T('set_budget', 'Set this month\'s budget for categories (LKR). Use key _income for planned income.', { month: str('YYYY-MM, default current'), amounts: { type: 'object', description: 'category → LKR' } }, ['amounts']),
+    T('pay_debt', 'Record a payment on a debt (debt snowball).', { debt_id: str(''), amount: num('') }, ['debt_id', 'amount']),
+    T('update_balance', 'Set an account balance or investment value.', { kind: { type: 'string', enum: ['account', 'investment'] }, id: str(''), value: num('') }, ['kind', 'id', 'value']),
+    T('water_plants', 'Log watering/care for plants.', { ids: arr({ type: 'string' }), kind: { type: 'string', enum: ['water', 'feed', 'prune', 'repot', 'new', 'flower'] } }, ['ids']),
+    T('open_screen', 'Navigate the app to a screen so the user sees the result.', { screen: { type: 'string', enum: ['home', 'plan', 'week', 'habits', 'us', 'us?t=notes', 'us?t=know', 'us?t=dates', 'us?t=rewards', 'shop', 'tutor', 'career', 'income', 'settings', 'money', 'money?t=month', 'money?t=worth', 'plants', 'feedback'] } }, ['screen'])
   ];
 }
 function runTool(me, name, a) {
@@ -60,6 +69,11 @@ function runTool(me, name, a) {
     }
     case 'delete_items': { if (!COLLS[a.collection]) return 'Unknown collection'; const doc = docOf(a.collection); let n = 0; (a.ids || []).forEach(id => { if (S.item(doc, a.collection, id)) { S.del(doc, a.collection, id); n++; } }); return `Deleted ${n} from ${a.collection}`; }
     case 'set_setting': { const s = SETTINGS[a.key]; if (!s) return 'Unknown setting'; let v = a.value; if (a.key === 'tutor_rate' || a.key === 'income_target') v = +v || 0; if ((a.key === 'meals' || a.key === 'career_inputs') && typeof v === 'object') v = Object.assign({}, S.get(s[0], s[1], {}), v); S.set(s[0], s[1], v); return 'Set ' + a.key; }
+    case 'log_money': { const x = logTx(me, { type: a.type, amt: a.amount, cat: a.cat, note: a.note, date: a.date, who: a.who }); return `Logged ${a.type} ${lkr(x.amt)} (${catOf(a.type, x.cat)[2]})`; }
+    case 'set_budget': { const m = a.month || month(); const b = Object.assign({}, budgetOf(m) || {}); Object.entries(a.amounts || {}).forEach(([k, v]) => { b[k] = Math.max(0, +v || 0); }); S.set(M, 'budget|' + m, b); return 'Budget updated for ' + m; }
+    case 'pay_debt': return payDebt(me, a.debt_id, a.amount);
+    case 'update_balance': { const c = a.kind === 'investment' ? 'invest' : 'accounts'; const x = S.item(M, c, a.id); if (!x) return 'Not found'; if (c === 'invest') S.put(M, c, Object.assign(x, { value: +a.value, upd: today(), hist: (x.hist || []).concat([[today(), +a.value]]).slice(-24) })); else S.put(M, c, Object.assign(x, { bal: +a.value, upd: today() })); return 'Updated ' + x.name; }
+    case 'water_plants': { (a.ids || []).forEach(id => careAct(me, id, a.kind || 'water')); return `Logged ${a.kind || 'water'} for ${(a.ids || []).length} plant(s)`; }
     case 'open_screen': pendingNav = '#' + a.screen; return 'Opening ' + a.screen;
   }
   return 'Unknown action';
@@ -88,6 +102,9 @@ function snapshot(me) {
     tutoring: { default_rate: +S.get('jumana', 'rate', 700), students: S.list('jumana', 'students').map(s => pick(s, ['id', 'name', 'subject', 'rate', 'next'])), sessions_60d: S.list('jumana', 'sessions').filter(s => daysUntil(s.date) > -60).map(s => pick(s, ['id', 'sid', 'date', 'amount', 'paid'])) },
     income: { target: +S.get('akmal', 'target', 0), leads: S.list('akmal', 'leads').map(x => pick(x, ['id', 'name', 'what', 'value', 'stage', 'next', 'paidOn'])) },
     career: { inputs: Object.assign({}, ROI_DEF, S.get('jumana', 'roi', {})), notes: S.get('jumana', 'roiNotes', '') },
+    money: (() => { const bs = babySteps(); return { baby_step: bs.cur.n + ' ' + bs.cur.title, steps: bs.steps.map(s => ({ n: s.n, done: s.done, pct: Math.round(s.pct * 100), sub: s.sub })), net_worth: Math.round(netWorth()), month: { income: monthSum(month(), 'income'), spent: monthSum(month(), 'expense'), budget: budgetOf(month()), by_cat: Object.fromEntries(EXP_CATS.map(c => [c[0], monthSum(month(), 'expense', c[0])]).filter(x => x[1])) }, accounts: accts().map(a => pick(a, ['id', 'name', 'kind', 'bal'])), debts: debtsOf().map(d => pick(d, ['id', 'name', 'kind', 'bal', 'min', 'rate'])), investments: invs().map(i => pick(i, ['id', 'name', 'type', 'invested', 'value'])) }; })(),
+    kind_feedback_recent: S.list('shared', 'feedback').sort((a, b) => b.u - a.u).slice(0, 4).map(x => ({ from: x.from, to: x.to, appr: x.appr, feel: x.feel, wish: x.wish, react: x.react })),
+    plants: S.list('shared', 'plants').map(p => ({ id: p.id, name: p.nick || p.common || p.name, water_in_days: plantDue(p) })),
     my_coach_notes: S.list(me, 'notes').slice(-10).map(n => n.text)
   });
 }
@@ -97,7 +114,9 @@ function systemPrompt(me) {
 THE APP'S PURPOSE: make their lives EASIER. Keep them on top of tasks and productive, without adding pressure. You do the typing so they don't have to.
 Jumana: works Mon–Fri plus Saturday half day; BSc (Hons) Biomedical Science at ICBT (self-study; attends exams and lab practicals); part-time tutoring through a matching company (paid per session); cooks; considering a Sunday internship at BioLoom Islands. Her biggest problem is overload.
 Akmal: intern forward deployed engineer and marketer at Terminus; building and marketing his own apps; needs more income, urgent cash and long-term wealth; building an exercise habit.
-WHAT YOU CAN DO: control every part of the app with tools (tasks, habits, timetable, special days, remembering things about each other, love notes, shopping, meals, tutoring, income leads, settings, career inputs, navigation). Use save_item/delete_items for anything without a dedicated tool. Always use ids from the data; never invent ids. Act directly when the request is clear; for deleting several things or sending a love note you wrote yourself, confirm first.
+MONEY: they follow Dave Ramsey's 7 Baby Steps adapted to Sri Lanka in LKR (starter emergency fund, debt snowball smallest-first, 3–6 months fund, invest 15% incl. EPF/ETF, kids' education, pay off home, build wealth and give). Encourage, never shame; suggest the next concrete step. Not financial advice.
+PLANTS: you are also an expert horticulturist for Sri Lanka's climate and can help grow any plant.
+WHAT YOU CAN DO: control every part of the app with tools (money: log_money, set_budget, pay_debt, update_balance; plants: water_plants; tasks, habits, timetable, special days, remembering things about each other, love notes, shopping, meals, tutoring, income leads, settings, career inputs, navigation). Use save_item/delete_items for anything without a dedicated tool. Always use ids from the data; never invent ids. Act directly when the request is clear; for deleting several things or sending a love note you wrote yourself, confirm first.
 HOW TO HELP: (1) do what's asked, then confirm in one short line; (2) planning: realistic, protect sleep, rest, prayer and us-time; flag overload and suggest what to drop, delegate to the spouse or move; (3) insights from the data: overdue items, streaks, trends, money; (4) marriage: be kind and practical; suggest small thoughtful gestures using what they've saved about each other and upcoming special days; never take sides; encourage talking to each other; (5) productivity: break big things into small next steps, suggest the single next action.
 STYLE: brief (under 100 words unless asked for more), warm, a little playful, plain text with "- " bullets, no headings or tables, at most 1–2 emoji. Money in LKR, Sri Lanka time. Don't invent facts about people or companies; say when you're guessing. Not a doctor, therapist or financial adviser: suggest a professional for serious issues. If anyone mentions self-harm or crisis, gently give 1926 (national mental health helpline, 24h) and 1990 (ambulance).
 Current app data (JSON): ${snapshot(me)}`;
@@ -119,8 +138,8 @@ async function askCoach(messages) {
   return j.message;
 }
 const QUICK = {
-  jumana: ['What should I focus on today?', 'Plan my study around exams', 'I feel overloaded, help', 'Log a tutoring session', 'Romantic idea for this week'],
-  akmal: ['What should I focus on today?', 'Make me money this week', 'How can I help Jumana today?', 'Plan a date night', 'How are my habits going?']
+  jumana: ['Spent 1500 on groceries', 'Which plant needs me today?', 'What should I focus on today?', 'Plan my study around exams', 'I feel overloaded, help', 'Log a tutoring session', 'Romantic idea for this week'],
+  akmal: ['Which Baby Step are we on?', 'What should I focus on today?', 'Make me money this week', 'How can I help Jumana today?', 'Plan a date night', 'How are my habits going?']
 };
 let coachBusy = false;
 function chatKey(me) { return 'ow.chat.' + me; }
@@ -179,7 +198,7 @@ function coach(me) {
 }
 
 // ---------- router ----------
-const ROUTES = { home, plan, week, habits: habitsView, us, coach, more, shop, tutor, career, income, settings };
+const ROUTES = { feedback: feedbackView, home, plan, week, habits: habitsView, us, coach, more, shop, tutor, career, income, settings, money, plants: plantsView };
 function render() {
   const me = S.me;
   if (!me) return login();
@@ -192,7 +211,7 @@ function theme() {
   const t = localStorage.getItem('ow.theme') || 'auto';
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
-  const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#1a1220' : '#fff5f7';
+  const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#16112a' : '#f6f2ff';
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 let pendingRender = null;

@@ -30,19 +30,52 @@ function reload() { render(); }
 function on(root, ev, sel, fn) { root.addEventListener(ev, e => { const t = e.target.closest(sel); if (t && root.contains(t)) fn(e, t); }); }
 function formData(f) { const o = {}; new FormData(f).forEach((v, k) => { o[k] = typeof v === 'string' ? v.trim() : v; }); return o; }
 
-// ---------- sound + haptics (synthesised, offline, free) ----------
-let actx = null;
-function sfx(kind) {
-  if (localStorage.getItem('ow.mute') === '1') return;
-  const seq = { tick: [[660, .07], [990, .09]], coin: [[880, .06], [1320, .12]], level: [[523, .12], [659, .12], [784, .12], [1047, .3]], chest: [[392, .1], [523, .1], [659, .1], [784, .1], [1047, .35]], love: [[587, .12], [740, .12], [880, .25]], undo: [[440, .08], [330, .1]] }[kind] || [[660, .08]];
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    let t = actx.currentTime;
-    seq.forEach(([f, d]) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d + .03); t += d * .85; });
-  } catch (e) {}
-  if (navigator.vibrate) navigator.vibrate(kind === 'level' || kind === 'chest' ? [30, 40, 60] : 18);
+// ---------- sound + haptics (synthesised with WebAudio: offline, free, no files) ----------
+let actx = null, combo = 0, comboT = 0;
+function ac() { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
+function tone(f, t, d, { type = 'triangle', vol = .14, slide = 0, attack = .008 } = {}) {
+  const c = ac(), o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f * slide), t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + .05);
 }
-
+function noise(t, d, vol = .08, hp = 3000) {
+  const c = ac(), b = c.createBuffer(1, c.sampleRate * d, c.sampleRate), ch = b.getChannelData(0);
+  for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length);
+  const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'highpass'; f.frequency.value = hp; g.gain.value = vol;
+  s.buffer = b; s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+}
+const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+const SCALE = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96]; // C major pentatonic climbing
+function sfx(kind) {
+  const vol = localStorage.getItem('ow.mute') === '1' ? 0 : +(localStorage.getItem('ow.vol') || 1);
+  if (navigator.vibrate && localStorage.getItem('ow.haptic') !== '0') navigator.vibrate({ level: [25, 40, 70], fanfare: [30, 50, 30, 50, 90], chest: [30, 40, 60], boom: [80, 40, 120], cash: [15, 30, 15] }[kind] || 14);
+  if (!vol) return;
+  try {
+    const c = ac(), t = c.currentTime, v = .14 * vol;
+    const now = Date.now(); if (now - comboT > 4000) combo = 0; comboT = now;
+    switch (kind) {
+      case 'tick': { // the "ding": each tap in a quick run climbs the scale
+        const n = SCALE[Math.min(combo, SCALE.length - 1)]; combo++;
+        tone(NOTE(n), t, .16, { type: 'sine', vol: v * 1.1 }); tone(NOTE(n + 12), t + .045, .22, { type: 'triangle', vol: v * .55 }); tone(NOTE(n + 19), t + .09, .18, { type: 'sine', vol: v * .3 });
+        if (combo === 5 || combo === 10) setTimeout(() => sfx('combo'), 160);
+        break; }
+      case 'combo': [84, 88, 91, 96].forEach((n, i) => tone(NOTE(n), t + i * .055, .2, { type: 'square', vol: v * .35 })); break;
+      case 'coin': tone(NOTE(88), t, .07, { type: 'square', vol: v * .5 }); tone(NOTE(95), t + .07, .32, { type: 'square', vol: v * .5 }); noise(t + .02, .12, v * .25, 6000); break;
+      case 'cash': noise(t, .06, v * .5, 4000); tone(NOTE(91), t + .03, .09, { type: 'square', vol: v * .35 }); tone(NOTE(96), t + .1, .25, { type: 'triangle', vol: v * .6 }); noise(t + .12, .2, v * .3, 7000); break;
+      case 'level': [72, 76, 79, 84].forEach((n, i) => { tone(NOTE(n), t + i * .11, .28, { type: 'triangle', vol: v }); tone(NOTE(n - 12), t + i * .11, .28, { type: 'sine', vol: v * .5 }); }); tone(NOTE(88), t + .48, .6, { type: 'sine', vol: v * .8 }); break;
+      case 'fanfare': [[67, 0], [72, .12], [76, .24], [79, .36], [84, .5]].forEach(([n, d]) => { tone(NOTE(n), t + d, .3, { type: 'sawtooth', vol: v * .35 }); tone(NOTE(n + 4), t + d, .3, { type: 'triangle', vol: v * .35 }); }); [72, 76, 79, 84].forEach(n => tone(NOTE(n), t + .66, 1, { type: 'triangle', vol: v * .45 })); noise(t + .66, .5, v * .3, 5000); break;
+      case 'chest': [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => tone(NOTE(n), t + i * .06, .25, { type: 'triangle', vol: v * .8 })); noise(t + .42, .35, v * .4, 6000); tone(NOTE(96), t + .45, .7, { type: 'sine', vol: v * .6 }); break;
+      case 'boom': tone(120, t, .5, { type: 'sine', vol: v * 1.6, slide: .3 }); noise(t, .35, v * .8, 200); [72, 79, 84].forEach((n, i) => tone(NOTE(n), t + .25 + i * .08, .4, { type: 'square', vol: v * .3 })); break;
+      case 'love': [[74, 0], [78, .12], [81, .24], [86, .4]].forEach(([n, d]) => tone(NOTE(n), t + d, .45, { type: 'sine', vol: v * .9 })); tone(NOTE(62), t, .9, { type: 'triangle', vol: v * .3 }); break;
+      case 'water': for (let i = 0; i < 3; i++) tone(900 + i * 300, t + i * .07, .12, { type: 'sine', vol: v * .6, slide: 1.8 }); break;
+      case 'sprout': tone(NOTE(67), t, .3, { type: 'sine', vol: v, slide: 2 }); tone(NOTE(84), t + .12, .25, { type: 'triangle', vol: v * .5 }); break;
+      case 'pop': tone(600, t, .08, { type: 'sine', vol: v, slide: 2.2 }); break;
+      case 'undo': tone(NOTE(67), t, .1, { type: 'triangle', vol: v * .6 }); tone(NOTE(60), t + .08, .14, { type: 'triangle', vol: v * .5 }); combo = 0; break;
+      default: tone(660, t, .1, { vol: v });
+    }
+  } catch (e) {}
+}
 // ---------- celebrations ----------
 function floatText(txt, x, y) {
   const f = document.createElement('div'); f.className = 'floatxp'; f.textContent = txt;
@@ -51,7 +84,7 @@ function floatText(txt, x, y) {
 }
 function burst(n = 40) {
   const c = document.createElement('canvas'); c.className = 'confetti'; c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
-  const g = c.getContext('2d'), cols = ['#ff4d79', '#ffb000', '#ff8fab', '#b56cff', '#ffd166'];
+  const g = c.getContext('2d'), cols = ['#8b5cf6', '#c084fc', '#f0abfc', '#ffb000', '#ff6b9a', '#a78bfa'];
   const ps = Array.from({ length: n }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 80, y: innerHeight * .45, vx: (Math.random() - .5) * 9, vy: -Math.random() * 11 - 4, s: 6 + Math.random() * 8, c: cols[Math.random() * cols.length | 0], r: Math.random() * 6, h: Math.random() < .5 }));
   let f = 0;
   (function step() {
@@ -91,7 +124,7 @@ function award(who, key, xp, h, why, opts = {}) {
   const before = LV(xpOf(who)), cBefore = LV(coupleXP(), 150);
   S.put(who, 'xp', { id: key, xp, h, why, date: today() });
   if (who === S.me && !opts.quiet) {
-    floatText(`+${xp} XP${h ? '  +' + h + ' 💗' : ''}`, opts.x, opts.y); sfx(h >= 10 ? 'coin' : 'tick');
+    sfx(h >= 10 ? 'coin' : 'tick'); floatText(`+${xp} XP${h ? '  +' + h + ' 💗' : ''}${combo >= 3 ? '  ×' + combo + ' combo!' : ''}`, opts.x, opts.y);
     const after = LV(xpOf(who)), cAfter = LV(coupleXP(), 150);
     if (cAfter > cBefore) setTimeout(() => levelUp(cAfter, true), 500);
     else if (after > before) setTimeout(() => levelUp(after, false), 500);
@@ -100,7 +133,7 @@ function award(who, key, xp, h, why, opts = {}) {
 }
 function unaward(who, key) { if (S.item(who, 'xp', key)) { S.del(who, 'xp', key); sfx('undo'); } }
 function levelUp(l, couple) {
-  burst(70); sfx('level');
+  burst(90); sfx('level');
   modal(`<div class="big-emoji">${couple ? '🌸' : '⭐'}</div><h2 class="display">${couple ? 'Our love plant grew!' : 'Level up!'}</h2>
   <p>${couple ? `You're now <b>${coupleTitle(l)}</b> · couple level ${l}` : `You reached level ${l}`}</p>${couple ? plantSVG(l, 150) : ''}`);
 }
@@ -127,7 +160,7 @@ function plantSVG(l, size = 120) {
   let leaves = '', flowers = '';
   for (let i = 0; i < Math.min(st * 2, 12); i++) { const y = 88 - (i + 1) * (88 - top) / (Math.min(st * 2, 12) + 1), s = i % 2 ? 1 : -1; leaves += `<ellipse cx="${60 + s * 9}" cy="${y}" rx="9" ry="4.5" transform="rotate(${s * -30} ${60 + s * 9} ${y})" fill="#5fbf77"/>`; }
   const fl = Math.max(0, st - 2);
-  for (let i = 0; i < fl; i++) { const a = (i / Math.max(1, fl)) * Math.PI * 2, r = fl > 1 ? 12 + st : 0, x = 60 + Math.cos(a) * r, y = top + Math.sin(a) * r * .6; flowers += `<path d="M0,-3 C-5,-9 -12,-2 0,8 C12,-2 5,-9 0,-3Z" transform="translate(${x} ${y}) scale(1.1)" fill="${['#ff4d79', '#ff8fab', '#ffb000'][i % 3]}"/>`; }
+  for (let i = 0; i < fl; i++) { const a = (i / Math.max(1, fl)) * Math.PI * 2, r = fl > 1 ? 12 + st : 0, x = 60 + Math.cos(a) * r, y = top + Math.sin(a) * r * .6; flowers += `<path d="M0,-3 C-5,-9 -12,-2 0,8 C12,-2 5,-9 0,-3Z" transform="translate(${x} ${y}) scale(1.1)" fill="${['#c026d3', '#a78bfa', '#ffb000'][i % 3]}"/>`; }
   return `<svg class="plant" viewBox="0 0 120 130" width="${size}" height="${size * 130 / 120}" aria-label="Love plant, stage ${st}">
   <path d="M60 104 C60 ${top + 20} 58 ${top + 10} 60 ${top}" stroke="#3f9a5a" stroke-width="3.5" fill="none" stroke-linecap="round"/>${leaves}${flowers}
   ${st < 3 ? `<circle cx="60" cy="${top}" r="4" fill="#5fbf77"/>` : ''}
@@ -138,9 +171,9 @@ function plantSVG(l, size = 120) {
 const avatar = (who, sz = 34) => `<span class="av av-${who}" style="width:${sz}px;height:${sz}px;font-size:${sz * .45}px">${who === 'akmal' ? 'A' : 'J'}</span>`;
 
 // ---------- layout ----------
-const TABS = [['home', '🏠', 'Home'], ['plan', '✅', 'Plan'], ['habits', '🔥', 'Habits'], ['us', '💞', 'Us'], ['coach', '✨', 'Coach']];
+const TABS = [['home', '🏠', 'Home'], ['plan', '✅', 'Plan'], ['habits', '🔥', 'Habits'], ['money', '💰', 'Money'], ['us', '💞', 'Us'], ['coach', '✨', 'Coach']];
 function nav() {
-  const cur = { week: 'plan', more: 'home', shop: 'home', tutor: 'home', career: 'home', income: 'home', settings: 'home' }[view] || view;
+  const cur = { feedback: 'us', week: 'plan', more: 'home', shop: 'home', tutor: 'home', career: 'home', income: 'money', settings: 'home', plants: 'more' }[view] || view;
   return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}</span><span>${l}</span></a>`).join('') + '</nav>';
 }
 function syncLine() {
@@ -151,7 +184,7 @@ function syncLine() {
 function hud(me) {
   return `<a href="#us?t=rewards" class="pill gold" title="Your hearts">💗 ${heartsOf(me)}</a><a href="#home" class="pill" title="Your streak">🔥 ${myStreak(me)}</a><a href="#more" class="pill" aria-label="More">☰</a>`;
 }
-const BACK = { tutor: '#more', career: '#more', income: '#more', shop: '#more', settings: '#more' };
+const BACK = { tutor: '#more', career: '#more', income: '#more', shop: '#more', settings: '#more', plants: '#more' };
 function frame(title, body, me, opts = {}) {
   opts.back = opts.back || BACK[view];
   const fresh = document.createElement('div'); fresh.id = 'app';

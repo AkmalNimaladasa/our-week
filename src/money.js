@@ -1,0 +1,220 @@
+// ---------- MONEY: Dave Ramsey's 7 Baby Steps, adapted to Sri Lanka (LKR) ----------
+const M = 'money';
+const EXP_CATS = [['housing', '🏠', 'Rent & housing'], ['food', '🍛', 'Food & groceries'], ['transport', '🛺', 'Transport & fuel'], ['utils', '💡', 'Bills (CEB, water, gas)'], ['phone', '📱', 'Phone & internet'], ['health', '💊', 'Health'], ['edu', '🎓', 'Education & fees'], ['family', '👪', 'Family support'], ['give', '🤲', 'Charity & sadaqah'], ['clothes', '👗', 'Clothing'], ['personal', '🧴', 'Personal care'], ['fun', '🎉', 'Fun & dates'], ['gifts', '🎁', 'Gifts'], ['debt', '💳', 'Debt payments'], ['other', '📦', 'Other']];
+const INC_CATS = [['salary', '💼', 'Salary'], ['tutor', '🎓', 'Tutoring'], ['side', '🚀', 'Side income'], ['gift', '🎁', 'Gift'], ['other', '💰', 'Other']];
+const ACC_KINDS = { cash: '💵 Cash / wallet', bank: '🏦 Bank account', emergency: '🛟 Emergency fund', education: '🎓 Children\'s education fund', home: '🏡 Home fund', sinking: '🎯 Saving for something' };
+const INV_TYPES = ['Fixed deposit', 'Treasury bill / bond', 'Unit trust', 'Shares (CSE)', 'Gold', 'EPF / ETF', 'Property', 'Business', 'Crypto', 'Other'];
+const DEBT_KINDS = { card: '💳 Credit card', personal: '🏦 Personal loan', leasing: '🚗 Leasing / vehicle', family: '👪 Borrowed from family', study: '🎓 Study loan', other: '📄 Other', home: '🏠 Home loan / mortgage' };
+const MSET_DEF = { starter: 100000, months: 3, retire: 0, eduTarget: 0, homeTarget: 0, kids: false };
+const mset = k => { const o = Object.assign({}, MSET_DEF, S.get(M, 'settings', {})); return o[k]; };
+const catOf = (type, k) => (type === 'income' ? INC_CATS : EXP_CATS).find(c => c[0] === k) || ['other', '📦', 'Other'];
+const lakh = n => { n = +n || 0; const a = Math.abs(n); return a >= 1e7 ? (n / 1e7).toFixed(2).replace(/\.?0+$/, '') + ' crore' : a >= 1e5 ? (n / 1e5).toFixed(1).replace(/\.0$/, '') + ' lakh' : Math.round(n).toLocaleString('en-LK'); };
+function txs(m) { return S.list(M, 'tx').filter(t => !m || (t.date || '').startsWith(m)); }
+function monthSum(m, type, cat) { return txs(m).filter(t => t.type === type && (!cat || t.cat === cat)).reduce((a, t) => a + (+t.amt || 0), 0); }
+function prevMonth(m, n = 1) { const d = parseD(m + '-01'); d.setMonth(d.getMonth() - n); return iso(d).slice(0, 7); }
+function monthName(m) { return parseD(m + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); }
+function budgetOf(m) { return S.get(M, 'budget|' + m, null); }
+function avgOver(type) {
+  const ms = [0, 1, 2].map(i => prevMonth(month(), i)).filter(m => monthSum(m, type) > 0);
+  if (!ms.length) { if (type === 'expense') { const b = budgetOf(month()) || {}; return Object.keys(b).filter(k => k !== '_income').reduce((a, k) => a + (+b[k] || 0), 0); } return +((budgetOf(month()) || {})._income) || 0; }
+  return ms.reduce((a, m) => a + monthSum(m, type), 0) / ms.length;
+}
+const accts = k => S.list(M, 'accounts').filter(a => !k || a.kind === k);
+const sumBal = xs => xs.reduce((a, x) => a + (+x.bal || 0), 0);
+const debtsOf = home => S.list(M, 'debts').filter(d => home === undefined ? true : home ? d.kind === 'home' : d.kind !== 'home');
+const invs = () => S.list(M, 'invest');
+const invValue = () => invs().reduce((a, i) => a + (+i.value || 0), 0);
+function netWorth() { return sumBal(accts()) + invValue() - sumBal(debtsOf()); }
+
+function babySteps() {
+  const E = sumBal(accts('emergency')), exp = avgOver('expense'), inc = avgOver('income');
+  const cons = debtsOf(false), cLeft = sumBal(cons), cStart = cons.reduce((a, d) => a + Math.max(+d.start || 0, +d.bal || 0), 0);
+  const starter = +mset('starter') || 100000, full = Math.round(exp * (+mset('months') || 3));
+  const retire = +mset('retire') || 0, need15 = inc * .15;
+  const homeD = debtsOf(true), hLeft = sumBal(homeD), hStart = homeD.reduce((a, d) => a + Math.max(+d.start || 0, +d.bal || 0), 0);
+  const homeFund = sumBal(accts('home')), homeT = +mset('homeTarget') || 0;
+  const edu = sumBal(accts('education')), eduT = +mset('eduTarget') || 0;
+  const pc = (h, t) => t > 0 ? Math.max(0, Math.min(1, h / t)) : 0;
+  const s = [
+    { n: 1, icon: '🛟', title: 'Starter emergency fund', sub: `Save ${lkr(starter)} for surprises`, have: E, target: starter, pct: pc(E, starter), done: E >= starter,
+      tip: 'Ramsey\'s $1,000 starter fund, adjusted for Sri Lanka. Keep it in a separate savings account you don\'t touch, so a hospital bill or a broken phone doesn\'t become debt.' },
+    { n: 2, icon: '⛄', title: 'Debt snowball', sub: cons.length ? `${lkr(cLeft)} left on ${cons.filter(d => +d.bal > 0).length} debt(s)` : 'No debts added (add any you have)', have: cStart - cLeft, target: cStart, pct: cStart ? pc(cStart - cLeft, cStart) : (cons.length ? 1 : 1), done: cLeft <= 0,
+      tip: 'List every debt except a home loan, smallest balance first. Pay minimums on all of them, then throw every spare rupee at the smallest. When it dies, roll its payment into the next one. The quick wins keep you going.' },
+    { n: 3, icon: '🏰', title: 'Full emergency fund', sub: exp ? `${mset('months')} months of expenses = ${lkr(full)}` : 'Log a month of spending to set the target', have: E, target: full, pct: full ? pc(E, full) : 0, done: full > 0 && E >= full,
+      tip: '3 to 6 months of expenses in your emergency fund. This is what lets you breathe if a job ends or someone gets sick.' },
+    { n: 4, icon: '🌱', title: 'Invest 15% for retirement', sub: inc ? `${lkr(retire)} of ${lkr(need15)} a month` : 'Add your income to see 15%', have: retire, target: need15, pct: need15 ? pc(retire, need15) : 0, done: need15 > 0 && retire >= need15,
+      tip: 'Aim for 15% of household income into long-term investing. EPF (8% from you + 12% from your employer) and ETF (3%) already count, so add those and any extra you put into unit trusts, shares or other long-term investments.' },
+    { n: 5, icon: '🎓', title: 'Children\'s education fund', sub: !mset('kids') ? 'Not needed yet (tap to change)' : eduT ? `${lkr(edu)} of ${lkr(eduT)}` : 'Set a target', have: edu, target: eduT, pct: pc(edu, eduT), done: mset('kids') && eduT > 0 && edu >= eduT, na: !mset('kids'),
+      tip: 'When you have children, save for their education alongside retirement. Until then this step stays paused, which is not a fail.' },
+    { n: 6, icon: '🏡', title: 'Pay off the home early', sub: homeD.length ? `${lkr(hLeft)} left on the home loan` : homeT ? `Home fund ${lkr(homeFund)} of ${lkr(homeT)}` : 'No home loan (set a home-fund goal if you\'re saving for one)', have: homeD.length ? hStart - hLeft : homeFund, target: homeD.length ? hStart : homeT, pct: homeD.length ? pc(hStart - hLeft, hStart) : pc(homeFund, homeT), done: homeD.length ? hLeft <= 0 : homeT > 0 && homeFund >= homeT, na: !homeD.length && !homeT,
+      tip: 'Extra payments on a home loan save a lot of interest. If you rent, a home fund gets you closer to buying with less (or no) borrowing.' },
+    { n: 7, icon: '👑', title: 'Build wealth and give', sub: `Net worth ${lkr(netWorth())} · gave ${lkr(monthSum(month(), 'expense', 'give'))} this month`, have: netWorth(), target: 0, pct: 0, done: false, forever: true,
+      tip: 'Keep investing, live generously and give: sadaqah, family, causes you love. There is no finish line here, only growing.' }
+  ];
+  const cur = s.find(x => x.n <= 3 && !x.done) || s.find(x => x.n >= 4 && x.n <= 6 && !x.done && !x.na) || s[6];
+  return { steps: s, cur, exp, inc };
+}
+function nwHistory() { return S.list(M, 'nwhist').sort((a, b) => a.id.localeCompare(b.id)); }
+function snapNW() { const m = month(), v = Math.round(netWorth()), h = S.item(M, 'nwhist', m); if (!h || h.v !== v) S.put(M, 'nwhist', { id: m, v }); }
+function spark(vals, w = 120, h = 32) {
+  if (!vals || vals.length < 2) return '';
+  const mn = Math.min(...vals), mx = Math.max(...vals), r = mx - mn || 1;
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * w).toFixed(1)},${(h - 3 - (v - mn) / r * (h - 6)).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+const MONEY_BADGES = [
+  ['first', '📝', 'First rupee logged', () => S.list(M, 'tx').length > 0],
+  ['budget', '🧮', 'Every rupee has a job', () => Object.keys(S.get(M, 'zbb', {})).length > 0],
+  ['under', '🎯', 'Under budget month', () => Object.keys(S.get(M, 'under', {})).length > 0],
+  ['s1', '🛟', 'Starter fund done', () => babySteps().steps[0].done],
+  ['slayer', '💥', 'Debt destroyer', () => S.list(M, 'debts').some(d => d.killed)],
+  ['debtfree', '🕊️', 'Debt-free (except home)', () => babySteps().steps[1].done && S.list(M, 'debts').length > 0],
+  ['fortress', '🏰', 'Fortress fund', () => babySteps().steps[2].done],
+  ['investor', '📈', 'Investor', () => invs().length > 0],
+  ['giver', '🤲', 'Generous heart', () => monthSum(month(), 'expense', 'give') > 0],
+  ['positive', '➕', 'Net worth positive', () => netWorth() > 0],
+  ['lakh10', '💎', '10 lakh net worth', () => netWorth() >= 1e6],
+  ['crore', '👑', '1 crore net worth', () => netWorth() >= 1e7]
+];
+// one-time celebrations for steps, killed debts and badges (ledger keys make them impossible to repeat)
+function moneyCheck(me) {
+  const bs = babySteps();
+  bs.steps.forEach(s => { if (s.done && award(me, 'bs|' + s.n, 120, 30, 'Baby Step ' + s.n + ' complete', { quiet: true })) celebrate(`${s.icon}`, `Baby Step ${s.n} complete!`, `<b>${esc(s.title)}</b> is done. That's huge. +120 XP · +30 💗`, 'fanfare'); });
+  S.list(M, 'debts').filter(d => d.killed).forEach(d => { if (award(me, 'debt|' + d.id, 60, 15, 'Destroyed ' + d.name, { quiet: true })) celebrate('💥', 'DEBT DESTROYED', `<b>${esc(d.name)}</b> is gone forever. Roll its payment into the next debt. ⛄ +60 XP · +15 💗`, 'boom'); });
+  MONEY_BADGES.forEach(([k, e, n, f]) => { let ok = false; try { ok = f(); } catch (x) {} if (ok && award(me, 'mbadge|' + k, 25, 5, 'Badge: ' + n, { quiet: true })) toast(`${e} Badge unlocked: ${n}`); });
+  const pm = prevMonth(month()), pb = budgetOf(pm);
+  if (pb && txs(pm).length) { const tb = Object.keys(pb).filter(k => k !== '_income').reduce((a, k) => a + (+pb[k] || 0), 0); if (tb > 0 && monthSum(pm, 'expense') <= tb) { const u = S.get(M, 'under', {}); if (!u[pm]) { u[pm] = true; S.set(M, 'under', u); } } }
+}
+function celebrate(icon, title, html, snd) { setTimeout(() => { burst(90); sfx(snd || 'fanfare'); modal(`<div class="chest">${icon}</div><h2 class="display">${title}</h2><p>${html}</p>`); }, 400); }
+function logTx(me, t) {
+  const x = S.put(M, 'tx', { type: t.type, amt: Math.abs(+t.amt || 0), cat: t.cat || 'other', note: t.note || '', date: t.date || today(), who: t.who || me });
+  const n = txs().filter(y => y.who === me && y.date === today()).length;
+  if (n <= 5) award(me, 'tx|' + today() + '|' + n, 3, 1, 'Logged money', { quiet: true });
+  sfx('cash'); floatText(t.type === 'income' ? '+ ' + lkr(x.amt) : '− ' + lkr(x.amt));
+  return x;
+}
+function payDebt(me, id, amt) {
+  const d = S.item(M, 'debts', id); if (!d) return 'No such debt';
+  amt = Math.min(+amt || 0, +d.bal || 0); if (!(amt > 0)) return 'Nothing to pay';
+  d.start = Math.max(+d.start || 0, +d.bal || 0); d.bal = Math.max(0, (+d.bal || 0) - amt); if (d.bal === 0) d.killed = today();
+  S.put(M, 'debts', d); S.put(M, 'tx', { type: 'expense', amt, cat: 'debt', note: 'Paid ' + d.name, date: today(), who: me });
+  award(me, 'dpay|' + d.id + '|' + today(), 8, 2, 'Debt payment', { quiet: true }); sfx('cash');
+  return d.bal === 0 ? `${d.name} is paid off! 💥` : `Paid ${lkr(amt)} on ${d.name}. ${lkr(d.bal)} left.`;
+}
+function numModal(title, label, val, cb, extra = '') {
+  const m = modal(`<h2 class="display">${title}</h2><form id="nm" class="stack"><label>${label}<input name="v" type="number" inputmode="decimal" step="any" min="0" value="${val == null ? '' : val}" required></label>${extra}<button class="btn wide">Save</button></form>`, 'form');
+  $('[data-close]', m).remove();
+  $('#nm', m).onsubmit = e => { e.preventDefault(); const f = formData(e.target); closeModal(); cb(+f.v, f); };
+  setTimeout(() => { const i = $('#nm input', m); if (i) i.select(); }, 60);
+}
+
+function money(me) {
+  const t = param('t') || 'steps';
+  const tabs = seg([['#money', '🪜 Steps'], ['#money?t=month', '📅 Budget'], ['#money?t=worth', '📈 Worth']], t === 'steps' ? '#money' : '#money?t=' + t);
+  snapNW();
+  let body = '';
+  if (t === 'steps') {
+    const { steps, cur } = babySteps();
+    const doneN = steps.filter(s => s.done).length;
+    body = `<section class="card hero"><div class="row-between"><div><div class="muted small">You're on</div><div class="display big">Baby Step ${cur.n}</div><div><b>${cur.icon} ${esc(cur.title)}</b></div></div><div class="nwbox"><div class="muted small">Net worth</div><b class="${netWorth() >= 0 ? 'pos' : 'neg'}">${lkr(netWorth())}</b><div class="muted small">${lakh(netWorth())}</div></div></div>
+    ${cur.forever ? '' : `<div class="xpbar big"><i style="width:${Math.round(cur.pct * 100)}%"></i></div><div class="muted small">${cur.target ? `${lkr(cur.have)} of ${lkr(cur.target)} · ${Math.round(cur.pct * 100)}%` : esc(cur.sub)}</div>`}
+    <p class="small">${esc(cur.tip)}</p>${quickMoneyBtns(cur)}</section>
+    <section><h2>The 7 Baby Steps <span class="muted">${doneN} done</span></h2><div class="path">${steps.map(s => `<button class="node ${s.done ? 'done' : ''} ${s === cur ? 'cur' : ''} ${s.na ? 'na' : ''}" data-step="${s.n}"><span class="nb">${s.done ? '✓' : s.icon}</span><span class="nt"><b>${s.n}. ${esc(s.title)}</b><span class="muted small">${esc(s.sub)}</span>${!s.done && !s.na && !s.forever && s.target ? `<span class="mini-bar"><i style="width:${Math.round(s.pct * 100)}%"></i></span>` : ''}</span></button>`).join('')}</div>
+    <p class="muted small">Based on Dave Ramsey's 7 Baby Steps, adapted to Sri Lanka. Targets are editable in ⚙️ below. This is a plan to follow, not financial advice.</p></section>
+    <section class="card"><h2>🏅 Money badges</h2><div class="badges">${MONEY_BADGES.map(([k, e, n, f]) => { let ok = false; try { ok = f(); } catch (x) {} return `<div class="badge ${ok ? 'on' : ''}" title="${esc(n)}"><span>${ok ? e : '🔒'}</span><small>${esc(n)}</small></div>`; }).join('')}</div></section>
+    <section class="card"><h2>⚙️ Step targets</h2><form id="ms" class="grid">
+    <label>Starter fund (LKR)<input name="starter" type="number" inputmode="decimal" value="${mset('starter')}"></label>
+    <label>Emergency months<select name="months">${[3, 4, 5, 6].map(n => `<option ${+mset('months') === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>Monthly retirement investing (LKR)<input name="retire" type="number" inputmode="decimal" value="${mset('retire') || ''}" placeholder="EPF + ETF + extra"></label>
+    <label>Home-fund target (LKR)<input name="homeTarget" type="number" inputmode="decimal" value="${mset('homeTarget') || ''}" placeholder="optional"></label>
+    <label class="chk"><input type="checkbox" name="kids" ${mset('kids') ? 'checked' : ''}> We have children (turns on step 5)</label>
+    <label>Education fund target (LKR)<input name="eduTarget" type="number" inputmode="decimal" value="${mset('eduTarget') || ''}" placeholder="optional"></label>
+    <button class="btn">Save targets</button></form></section>`;
+  } else if (t === 'month') {
+    const m = param('m') || month(), b = budgetOf(m), prevB = budgetOf(prevMonth(m));
+    const inc = monthSum(m, 'income'), spent = monthSum(m, 'expense');
+    const planInc = b ? +b._income || 0 : 0, planned = b ? Object.keys(b).filter(k => k !== '_income').reduce((a, k) => a + (+b[k] || 0), 0) : 0;
+    const left = planInc - planned;
+    const rate = inc > 0 ? Math.round((inc - spent) / inc * 100) : null;
+    const list = txs(m).sort((a, x) => x.date.localeCompare(a.date) || x.u - a.u);
+    body = `<div class="row-between monthnav"><a href="#money?t=month&m=${prevMonth(m)}" class="chip">‹</a><b>${monthName(m)}</b><a href="#money?t=month&m=${prevMonth(m, -1)}" class="chip">›</a></div>
+    <section class="card"><div class="tri"><div><span class="muted small">Earned</span><b class="pos">${lkr(inc)}</b></div><div><span class="muted small">Spent</span><b>${lkr(spent)}</b></div><div><span class="muted small">Kept</span><b class="${inc - spent >= 0 ? 'pos' : 'neg'}">${lkr(inc - spent)}</b></div></div>
+    ${rate != null ? `<div class="muted small center">Savings rate <b>${rate}%</b> ${rate >= 20 ? '🔥 great' : rate >= 10 ? '👍 good' : rate >= 0 ? '🌱 a start' : '⚠️ spent more than earned'}</div>` : ''}</section>
+    <section class="card"><h2>➕ Log money</h2><form id="tx" class="stack">
+    <div class="seg small" id="ttype"><a data-ty="expense" class="on">Spent</a><a data-ty="income">Earned</a></div>
+    <div class="qrow"><input name="amt" type="number" inputmode="decimal" step="any" min="0" placeholder="Amount (LKR)" required class="amt"><input name="note" placeholder="What for?"></div>
+    <div class="chips wrap" id="tcats">${EXP_CATS.map(([k, e, n], i) => `<button type="button" class="chip ${i === 1 ? 'on' : ''}" data-cat="${k}">${e} ${n}</button>`).join('')}</div>
+    <div class="row2"><input type="date" name="date" value="${m === month() ? today() : m + '-01'}"><div class="chips">${['akmal', 'jumana'].map(w => `<button type="button" class="chip ${w === me ? 'on' : ''}" data-twho="${w}">${w === me ? 'Me' : NAME[w]}</button>`).join('')}</div></div>
+    <button class="btn wide">Log it 💸</button></form></section>
+    <section class="card"><h2>🧮 Zero-based budget</h2>
+    ${b ? `<div class="tri"><div><span class="muted small">Planned income</span><b>${lkr(planInc)}</b></div><div><span class="muted small">Given a job</span><b>${lkr(planned)}</b></div><div><span class="muted small">Left to assign</span><b class="${left === 0 ? 'pos' : left < 0 ? 'neg' : ''}">${lkr(left)}</b></div></div>
+    <p class="muted small center">${left === 0 && planInc > 0 ? '✅ Every rupee has a job!' : left > 0 ? 'Give the rest a job, e.g. savings or the current Baby Step.' : left < 0 ? 'Planned more than you earn. Trim a category.' : ''}</p>
+    <ul class="list cats">${EXP_CATS.filter(([k]) => +b[k] > 0 || monthSum(m, 'expense', k) > 0).map(([k, e, n]) => { const bud = +b[k] || 0, sp = monthSum(m, 'expense', k), p = bud ? sp / bud : sp ? 1.01 : 0; return `<li data-bud="${k}"><span class="ce">${e}</span><div class="cb"><div class="row-between"><b>${n}</b><span class="small">${lkr(sp)} <span class="muted">/ ${lkr(bud)}</span></span></div><span class="mini-bar ${p > 1 ? 'over' : p > .85 ? 'near' : ''}"><i style="width:${Math.min(100, Math.round(p * 100))}%"></i></span></div></li>`; }).join('')}</ul>
+    <div class="chips wrap">${EXP_CATS.filter(([k]) => !(+b[k] > 0)).map(([k, e, n]) => `<button class="chip" data-bud="${k}">+ ${e} ${n}</button>`).join('')}</div>
+    <button class="btn ghost wide" data-planinc>Set planned income</button>`
+    : `<p>Plan the month before it starts: give every rupee of income a job (spending, saving or the current Baby Step).</p>${prevB ? '<button class="btn wide" data-copyb>Copy last month\'s budget</button>' : ''}<button class="btn ${prevB ? 'ghost ' : ''}wide" data-newb>Start this month's budget</button>`}</section>
+    <section><h2>Transactions <span class="muted">${list.length}</span></h2><ul class="list">${list.slice(0, 60).map(x => { const c = catOf(x.type, x.cat); return `<li><span class="ce">${c[1]}</span><div class="cb"><b>${esc(x.note || c[2])}</b><div class="muted small">${fmtDate(x.date)} · ${NAME[x.who] || ''} · ${c[2]}</div></div><b class="${x.type === 'income' ? 'pos' : ''}">${x.type === 'income' ? '+' : '−'}${lkr(x.amt)}</b><button class="x" data-txdel="${x.id}">×</button></li>`; }).join('') || '<li class="muted">Nothing logged this month yet. Tip: tell the ✨ Coach "spent 2400 on groceries".</li>'}</ul></section>`;
+  } else {
+    const hist = nwHistory(), acc = accts(), ds = debtsOf().sort((a, b) => (a.kind === 'home') - (b.kind === 'home') || (+a.bal || 0) - (+b.bal || 0)), iv = invs();
+    const ivIn = iv.reduce((a, i) => a + (+i.invested || 0), 0), ivV = invValue(), gain = ivV - ivIn;
+    const firstOpen = ds.find(d => d.kind !== 'home' && +d.bal > 0);
+    body = `<section class="card hero center"><div class="muted small">Net worth</div><div class="display big ${netWorth() >= 0 ? 'pos' : 'neg'}">${lkr(netWorth())}</div><div class="muted small">${lakh(netWorth())} · own ${lkr(sumBal(acc) + ivV)} · owe ${lkr(sumBal(ds))}</div>${spark(hist.map(h => h.v), 240, 46)}</section>
+    <section><h2>🏦 Accounts & savings <span class="muted">${lkr(sumBal(acc))}</span></h2><ul class="list">${acc.map(a => `<li data-acc="${a.id}"><div class="cb"><b>${esc(a.name)}</b><div class="muted small">${ACC_KINDS[a.kind] || ''}${a.upd ? ' · updated ' + fmtDate(a.upd) : ''}</div></div><b>${lkr(a.bal)}</b></li>`).join('') || '<li class="muted">Add your bank accounts, cash and your emergency fund.</li>'}</ul>
+    <form id="af2" class="qrow add"><select name="kind" class="kind">${Object.entries(ACC_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><input name="name" placeholder="Name" required><input name="bal" type="number" inputmode="decimal" placeholder="LKR" class="num" required><button class="btn round">+</button></form></section>
+    <section><h2>⛄ Debt snowball <span class="muted">${lkr(sumBal(ds))}</span></h2><ul class="list">${ds.map(d => `<li class="${+d.bal <= 0 ? 'done' : ''}"><div class="cb"><b>${d === firstOpen ? '🎯 ' : ''}${esc(d.name)}</b><div class="muted small">${DEBT_KINDS[d.kind] || ''}${d.min ? ' · min ' + lkr(d.min) : ''}${d.rate ? ' · ' + d.rate + '%' : ''}</div>${+d.start ? `<span class="mini-bar"><i style="width:${Math.round((1 - (+d.bal || 0) / (+d.start || 1)) * 100)}%"></i></span>` : ''}</div><b>${+d.bal > 0 ? lkr(d.bal) : '💥 Paid'}</b>${+d.bal > 0 ? `<button class="btn sm" data-pay="${d.id}">Pay</button>` : ''}<button class="x" data-ddel2="${d.id}">×</button></li>`).join('') || '<li class="muted">No debts. Add any loans or cards, or enjoy being debt-free 🕊️</li>'}</ul>
+    ${firstOpen ? `<p class="muted small">🎯 = attack this one first (smallest balance). Pay minimums on the rest.</p>` : ''}
+    <form id="df2" class="stack add"><div class="qrow"><select name="kind" class="kind">${Object.entries(DEBT_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><input name="name" placeholder="e.g. Credit card" required></div><div class="qrow"><input name="bal" type="number" inputmode="decimal" placeholder="Balance LKR" required><input name="min" type="number" inputmode="decimal" placeholder="Min/month"><input name="rate" type="number" step="any" placeholder="Rate %" class="num"><button class="btn round">+</button></div></form></section>
+    <section><h2>📈 Investments <span class="muted">${lkr(ivV)}</span></h2>
+    ${iv.length ? `<div class="tri"><div><span class="muted small">Put in</span><b>${lkr(ivIn)}</b></div><div><span class="muted small">Worth now</span><b>${lkr(ivV)}</b></div><div><span class="muted small">Growth</span><b class="${gain >= 0 ? 'pos' : 'neg'}">${gain >= 0 ? '+' : ''}${ivIn ? Math.round(gain / ivIn * 1000) / 10 : 0}%</b></div></div>` : ''}
+    <ul class="list">${iv.map(i => { const g = (+i.value || 0) - (+i.invested || 0), p = +i.invested ? g / i.invested * 100 : 0; return `<li><div class="cb"><b>${esc(i.name)}</b><div class="muted small">${esc(i.type || '')}${i.upd ? ' · ' + fmtDate(i.upd) : ''}</div>${spark((i.hist || []).map(h => h[1]), 90, 22)}</div><div class="right"><b>${lkr(i.value)}</b><div class="small ${g >= 0 ? 'pos' : 'neg'}">${g >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(p * 10) / 10)}%</div></div><button class="btn sm ghost" data-ival="${i.id}">Update</button><button class="btn sm" data-iadd="${i.id}">+</button></li>`; }).join('') || '<li class="muted">Track FDs, T-bills, unit trusts, CSE shares, gold, EPF…</li>'}</ul>
+    <form id="if2" class="stack add"><div class="qrow"><select name="type" class="kind">${INV_TYPES.map(x => `<option>${x}</option>`).join('')}</select><input name="name" placeholder="e.g. NDB unit trust" required></div><div class="qrow"><input name="invested" type="number" inputmode="decimal" placeholder="Put in (LKR)" required><input name="value" type="number" inputmode="decimal" placeholder="Worth now (LKR)"><button class="btn round">+</button></div></form></section>`;
+  }
+  const el = frame('Money', tabs + body, me);
+  moneyCheck(me);
+  on(el, 'click', '[data-step]', (e, b) => { const s = babySteps().steps[+b.dataset.step - 1]; modal(`<div class="big-emoji">${s.icon}</div><h2 class="display">Step ${s.n}: ${esc(s.title)}</h2><p>${esc(s.sub)}</p>${s.target && !s.forever ? `<div class="xpbar big"><i style="width:${Math.round(s.pct * 100)}%"></i></div>` : ''}<p class="small left">${esc(s.tip)}</p>${s.n === 5 ? '<button class="btn ghost wide" data-kids>Toggle "we have children"</button>' : ''}`); const k = $('[data-kids]'); if (k) k.onclick = () => { S.set(M, 'settings', Object.assign({}, S.get(M, 'settings', {}), { kids: !mset('kids') })); closeModal(); reloadKeep(); }; });
+  on(el, 'click', '[data-qm]', (e, b) => { const a = b.dataset.qm; if (a === 'efund') addToKind('emergency', 'Emergency fund'); else if (a === 'debts') go('#money?t=worth'); else if (a === 'log') go('#money?t=month'); else if (a === 'retire') numModal('Monthly retirement investing', 'EPF (8% + 12%) + ETF (3%) + any extra, per month', mset('retire') || '', v => { S.set(M, 'settings', Object.assign({}, S.get(M, 'settings', {}), { retire: v })); reloadKeep(); }); });
+  const ms = $('#ms', el); if (ms) ms.onsubmit = e => { e.preventDefault(); const f = formData(e.target); S.set(M, 'settings', { starter: +f.starter || 100000, months: +f.months || 3, retire: +f.retire || 0, homeTarget: +f.homeTarget || 0, eduTarget: +f.eduTarget || 0, kids: !!f.kids }); toast('Targets saved'); reloadKeep(); };
+  // month view
+  let ty = 'expense', cat = 'food', twho = me;
+  const tx = $('#tx', el);
+  if (tx) {
+    const drawCats = () => { $('#tcats', el).innerHTML = (ty === 'income' ? INC_CATS : EXP_CATS).map(([k, e2, n], i) => `<button type="button" class="chip ${k === cat ? 'on' : ''}" data-cat="${k}">${e2} ${n}</button>`).join(''); };
+    on(tx, 'click', '[data-ty]', (e, b) => { ty = b.dataset.ty; cat = ty === 'income' ? 'salary' : 'food'; $$('[data-ty]', tx).forEach(x => x.classList.toggle('on', x === b)); drawCats(); });
+    on(tx, 'click', '[data-cat]', (e, b) => { cat = b.dataset.cat; $$('[data-cat]', tx).forEach(x => x.classList.toggle('on', x === b)); });
+    on(tx, 'click', '[data-twho]', (e, b) => { twho = b.dataset.twho; $$('[data-twho]', tx).forEach(x => x.classList.toggle('on', x === b)); });
+    tx.onsubmit = e => { e.preventDefault(); const f = formData(e.target); if (!(+f.amt > 0)) return toast('Enter an amount'); logTx(me, { type: ty, amt: +f.amt, cat, note: f.note, date: f.date, who: twho }); setTimeout(reloadKeep, 350); };
+  }
+  on(el, 'click', '[data-txdel]', (e, b) => { S.del(M, 'tx', b.dataset.txdel); toast('Deleted'); reloadKeep(); });
+  const curM = param('m') || month();
+  on(el, 'click', '[data-newb]', () => { S.set(M, 'budget|' + curM, { _income: Math.round(avgOver('income')) || 0 }); reloadKeep(); });
+  on(el, 'click', '[data-copyb]', () => { S.set(M, 'budget|' + curM, Object.assign({}, budgetOf(prevMonth(curM)))); sfx('tick'); reloadKeep(); });
+  on(el, 'click', '[data-planinc]', () => numModal('Planned income', 'Total expected income this month (LKR)', (budgetOf(curM) || {})._income || '', v => setBud(me, curM, '_income', v)));
+  on(el, 'click', '[data-bud]', (e, b) => { const k = b.dataset.bud, c = catOf('expense', k); numModal(`${c[1]} ${c[2]}`, 'Budget for ' + monthName(curM) + ' (LKR)', (budgetOf(curM) || {})[k] || '', v => setBud(me, curM, k, v)); });
+  // worth view
+  const af2 = $('#af2', el); if (af2) af2.onsubmit = e => { e.preventDefault(); const f = formData(e.target); S.put(M, 'accounts', { name: f.name, kind: f.kind, bal: +f.bal || 0, upd: today() }); sfx('cash'); reloadKeep(); };
+  on(el, 'click', '[data-acc]', (e, b) => { const a = S.item(M, 'accounts', b.dataset.acc); numModal(esc(a.name), 'Balance now (LKR)', a.bal, (v, f) => { if (f.del) { S.del(M, 'accounts', a.id); } else { const up = v > (+a.bal || 0); S.put(M, 'accounts', Object.assign(a, { bal: v, upd: today() })); if (up) { sfx('cash'); award(me, 'acc|' + a.id + '|' + today(), 5, 1, 'Updated savings', { quiet: true }); } } reloadKeep(); }, '<label class="chk"><input type="checkbox" name="del"> Delete this account</label>'); });
+  const df2 = $('#df2', el); if (df2) df2.onsubmit = e => { e.preventDefault(); const f = formData(e.target); S.put(M, 'debts', { name: f.name, kind: f.kind, bal: +f.bal || 0, start: +f.bal || 0, min: +f.min || 0, rate: +f.rate || 0 }); reloadKeep(); };
+  on(el, 'click', '[data-pay]', (e, b) => { const d = S.item(M, 'debts', b.dataset.pay); numModal('Pay ' + esc(d.name), `Amount paid (balance ${lkr(d.bal)})`, d.min || '', v => { toast(payDebt(me, d.id, v)); reloadKeep(); }); });
+  on(el, 'click', '[data-ddel2]', (e, b) => { S.del(M, 'debts', b.dataset.ddel2); reloadKeep(); });
+  const if2 = $('#if2', el); if (if2) if2.onsubmit = e => { e.preventDefault(); const f = formData(e.target); const v = +f.value || +f.invested || 0; S.put(M, 'invest', { name: f.name, type: f.type, invested: +f.invested || 0, value: v, upd: today(), hist: [[today(), v]] }); sfx('coin'); reloadKeep(); };
+  on(el, 'click', '[data-ival]', (e, b) => { const i = S.item(M, 'invest', b.dataset.ival); numModal('Update ' + esc(i.name), 'What is it worth today? (LKR)', i.value, (v, f) => { if (f.del) S.del(M, 'invest', i.id); else { const up = v > (+i.value || 0); S.put(M, 'invest', Object.assign(i, { value: v, upd: today(), hist: (i.hist || []).concat([[today(), v]]).slice(-24) })); sfx(up ? 'coin' : 'tick'); } reloadKeep(); }, '<label class="chk"><input type="checkbox" name="del"> Delete this investment</label>'); });
+  on(el, 'click', '[data-iadd]', (e, b) => { const i = S.item(M, 'invest', b.dataset.iadd); numModal('Add money to ' + esc(i.name), 'Amount added (LKR)', '', v => { const nv = (+i.value || 0) + v; S.put(M, 'invest', Object.assign(i, { invested: (+i.invested || 0) + v, value: nv, upd: today(), hist: (i.hist || []).concat([[today(), nv]]).slice(-24) })); award(me, 'inv|' + i.id + '|' + today(), 10, 3, 'Invested', { quiet: true }); sfx('coin'); floatText('📈 +' + lkr(v)); reloadKeep(); }); });
+}
+function quickMoneyBtns(cur) {
+  const b = { 1: [['efund', '🛟 Add to emergency fund'], ['log', '📝 Log spending']], 2: [['debts', '⛄ Pay a debt'], ['log', '📝 Log spending']], 3: [['efund', '🛟 Add to emergency fund']], 4: [['retire', '🌱 Set retirement investing']], 5: [['log', '📝 Log spending']], 6: [['debts', '🏡 Home loan / fund']], 7: [['log', '📝 Log giving']] }[cur.n] || [];
+  return `<div class="chips wrap">${b.map(([k, l]) => `<button class="chip on" data-qm="${k}">${l}</button>`).join('')}</div>`;
+}
+function addToKind(kind, defName) {
+  const a = accts(kind)[0];
+  numModal(a ? 'Add to ' + esc(a.name) : 'Start your ' + defName, a ? `Amount added (now ${lkr(a.bal)})` : 'Amount saved so far (LKR)', '', v => {
+    const me = S.me;
+    if (a) S.put(M, 'accounts', Object.assign(a, { bal: (+a.bal || 0) + v, upd: today() })); else S.put(M, 'accounts', { name: defName, kind, bal: v, upd: today() });
+    award(me, 'save|' + kind + '|' + today(), 8, 2, 'Saved money', { quiet: true }); sfx('coin'); floatText('🛟 +' + lkr(v)); reloadKeep();
+  });
+}
+function setBud(me, m, k, v) {
+  const b = Object.assign({}, budgetOf(m) || {}); b[k] = Math.max(0, +v || 0); S.set(M, 'budget|' + m, b);
+  const planned = Object.keys(b).filter(x => x !== '_income').reduce((a, x) => a + (+b[x] || 0), 0);
+  if (+b._income > 0 && planned === +b._income) { const z = S.get(M, 'zbb', {}); if (!z[m]) { z[m] = true; S.set(M, 'zbb', z); } if (award(me, 'zbb|' + m, 40, 10, 'Every rupee has a job', { quiet: true })) celebrate('🧮', 'Every rupee has a job!', 'Your whole income is planned for the month. Budget boss. +40 XP · +10 💗', 'fanfare'); }
+  sfx('tick'); reloadKeep();
+}

@@ -5,7 +5,7 @@
 const URL_ = 'https://hjfnvsgvngydhhiimbis.supabase.co';
 const KEY = 'sb_publishable_aPecuK6TbEHciXXZq4arAg_ytCiStQT';
 const PEOPLE = { 'akmal.yasaz@gmail.com': 'akmal', 'jumanakareemjk@gmail.com': 'jumana' };
-const DOCS = ['shared', 'jumana', 'akmal'];
+const DOCS = ['shared', 'jumana', 'akmal', 'money'];
 const SK = 'ow.auth';
 let sess = null; try { sess = JSON.parse(localStorage.getItem(SK) || 'null'); } catch (e) {}
 const keep = () => sess ? localStorage.setItem(SK, JSON.stringify(sess)) : localStorage.removeItem(SK);
