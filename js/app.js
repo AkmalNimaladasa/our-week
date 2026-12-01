@@ -369,7 +369,7 @@ function snapshot(me) {
   const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] !== undefined && o[k] !== '').map(k => [k, o[k]]));
   const d = {
     today: today() + ' (' + DAYS[dow(new Date())] + ')', user: NAME[me],
-    week: { jumana: load('jumana'), akmal: load('akmal') },
+    week_hours: Object.fromEntries(['jumana', 'akmal'].map(w => { const l = load(w); return [w, { free_hours: Math.round(l.free / 6) / 10, planned_hours: Math.round(l.used / 6) / 10, left_hours: Math.round(l.left / 6) / 10, pct_used: l.pct, light_days: l.restDays }]; })),
     blocks: S.list('shared', 'blocks').map(b => pick(b, ['id', 'who', 'day', 'start', 'end', 'title', 'kind'])),
     deadlines: S.list('shared', 'deadlines').map(x => pick(x, ['id', 'title', 'date'])),
     my_open_tasks: S.list(me, 'todos').filter(t => !t.done).map(t => pick(t, ['id', 'text', 'due'])),
