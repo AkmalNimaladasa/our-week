@@ -67,3 +67,13 @@ input.n{width:52px;padding:6px;text-align:center}
 details{margin-top:22px}summary{cursor:pointer;color:var(--acc);margin-bottom:10px}
 .toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:6px;font-size:14px;z-index:9}
 @media (max-width:420px){.grid{grid-template-columns:1fr}.t{min-width:84px}}
+.chat{display:flex;flex-direction:column;gap:8px;border-bottom:0}
+.msg{max-width:88%;padding:9px 12px;border-radius:10px;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:3px}
+.msg.ai{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:3px}
+.msg.act{align-self:flex-start;font-size:13px;color:var(--ok);padding:2px 4px}
+.quick{display:flex;gap:6px;overflow-x:auto;padding:4px 0 2px;scrollbar-width:none}
+.chip{font:inherit;font-size:13px;white-space:nowrap;background:none;border:1px solid var(--line);color:var(--fg);border-radius:16px;padding:6px 11px;cursor:pointer}
+.chatbar{position:fixed;left:0;right:0;bottom:calc(46px + env(safe-area-inset-bottom));background:var(--bg);padding:8px 16px;margin:0 auto;max-width:720px;border-top:1px solid var(--line);z-index:5}
+.chatpad{height:64px}
+.tabs a{font-size:12px}

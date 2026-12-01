@@ -36,8 +36,8 @@ function seed() {
 // ---------- layout ----------
 function nav(me) {
   const tabs = me === 'jumana'
-    ? [['home', 'Today'], ['week', 'Week'], ['tutor', 'Tutoring'], ['career', 'Career'], ['shop', 'Shop']]
-    : [['home', 'Today'], ['week', 'Week'], ['income', 'Income'], ['gym', 'Exercise'], ['shop', 'Shop']];
+    ? [['home', 'Today'], ['coach', 'Coach'], ['week', 'Week'], ['tutor', 'Tutor'], ['career', 'Career'], ['shop', 'Shop']]
+    : [['home', 'Today'], ['coach', 'Coach'], ['week', 'Week'], ['income', 'Income'], ['gym', 'Exercise'], ['shop', 'Shop']];
   return '<nav class="tabs">' + tabs.map(([h, l]) => `<a href="#${h}" class="${view === h ? 'on' : ''}">${l}</a>`).join('') + '</nav>';
 }
 function syncLine() {
@@ -61,18 +61,14 @@ function login() {
   <form id="lf" class="stack"><label>Email<input name="email" type="email" autocomplete="username" required></label>
   <label>Password<input name="pw" type="password" autocomplete="current-password" required></label>
   <button class="btn">Log in</button></form>
-  <details id="first"><summary>First time, or forgot password?</summary>
-  <p class="muted small">We email you a 6-digit code. Use it to set your own password.</p>
-  <form id="cf" class="stack"><label>Email<input name="email" type="email" required></label><button class="btn ghost">Email me a code</button></form>
-  <form id="pf" class="stack" hidden><label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></label>
-  <label>New password (8+ characters)<input name="pw" type="password" autocomplete="new-password" minlength="8" required></label><button class="btn">Set password and log in</button></form></details>
+  <details id="first"><summary>First time? Sign up</summary>
+  <form id="sf" class="stack"><label>Email<input name="email" type="email" autocomplete="username" required></label>
+  <label>Choose a password (8+ characters)<input name="pw" type="password" autocomplete="new-password" minlength="8" required></label><button class="btn">Sign up</button></form></details>
   <p id="msg" class="warn"></p></main>`;
   $('#app').replaceWith(el);
   const msg = t => { $('#msg').textContent = t; };
-  let codeEmail = '';
   $('#lf').onsubmit = async e => { e.preventDefault(); const f = formData(e.target); msg(''); try { await S.logIn(f.email, f.pw); start(); } catch (er) { msg(er.message); } };
-  $('#cf').onsubmit = async e => { e.preventDefault(); const f = formData(e.target); msg(''); try { await S.sendCode(f.email); codeEmail = f.email; $('#pf').hidden = false; msg('Code sent. Check your inbox (and spam). The email may say "Code Prodigy" because this app shares that free server.'); } catch (er) { msg(er.message); } };
-  $('#pf').onsubmit = async e => { e.preventDefault(); const f = formData(e.target); msg(''); try { await S.setPasswordWithCode(codeEmail, f.code, f.pw); start(); } catch (er) { msg(er.message); } };
+  $('#sf').onsubmit = async e => { e.preventDefault(); const f = formData(e.target); msg(''); try { await S.signUp(f.email, f.pw); start(); } catch (er) { msg(er.message); } };
 }
 
 // ---------- shared helpers for plans ----------
@@ -321,6 +317,137 @@ function shop(me) {
   $('#ml', el).addEventListener('change', e => S.set('shared', 'meals', formData(e.currentTarget)));
 }
 
+
+// ---------- COACH (AI chat that can read and change the app) ----------
+const COACH_TOOLS = [
+  ['add_task', 'Add a to-do for the current user.', { text: 's', due: 'date?' }],
+  ['complete_task', 'Mark a to-do done by id.', { id: 's' }],
+  ['add_block', 'Add a time block to someone\'s weekly plan. day: 0=Mon..6=Sun. Set weekdays=true to add Mon-Fri.', { who: 'akmal|jumana', day: 'n', start: 'HH:MM', end: 'HH:MM', title: 's', kind: Object.keys(KINDS).join('|'), weekdays: 'b?' }],
+  ['remove_block', 'Remove a weekly plan block by id.', { id: 's' }],
+  ['add_deadline', 'Add an exam, practical or deadline.', { title: 's', date: 'date' }],
+  ['add_student', 'Add or update a tutoring student (pass id to update).', { id: 's?', name: 's', subject: 's?', rate: 'n?', next: 's?' }],
+  ['log_session', 'Log a tutoring session for a student (by student id). amount defaults to the student rate or default rate.', { student_id: 's', date: 'date', amount: 'n?' }],
+  ['mark_session_paid', 'Mark tutoring sessions as paid/unpaid.', { ids: 'a', paid: 'b' }],
+  ['set_tutor_rate', 'Change the default tutoring rate per session (LKR).', { rate: 'n' }],
+  ['add_shopping', 'Add items to the shared shopping list.', { items: 'a' }],
+  ['set_meal', 'Set the dinner plan for a day. day: 0=Mon..6=Sun.', { day: 'n', meal: 's' }],
+  ['add_lead', 'Add an income lead for Akmal.', { name: 's', what: 's?', value: 'n?', next: 'date?' }],
+  ['update_lead', 'Update an income lead. stage: lead|quoted|won|paid|lost.', { id: 's', stage: 's?', value: 'n?', next: 'date?' }],
+  ['set_income_target', 'Set Akmal\'s monthly income target (LKR).', { amount: 'n' }],
+  ['log_workout', 'Log Akmal\'s workout for a date (default today).', { date: 'date?' }],
+  ['set_career_inputs', 'Update the career ROI inputs (fee, weeks, hours, travel, lostSessions, salary, monthsSooner, uplift, hourValue).', { values: 'o' }],
+  ['add_note', 'Save a coach note / insight for the user to see later on the Coach tab.', { text: 's' }]
+];
+function toolSchema() {
+  const ty = v => v.startsWith('n') ? { type: 'number' } : v.startsWith('b') ? { type: 'boolean' } : v.startsWith('a') ? { type: 'array', items: { type: 'string' } } : v.startsWith('o') ? { type: 'object' } : v.startsWith('date') ? { type: 'string', description: 'YYYY-MM-DD' } : v.includes('|') ? { type: 'string', enum: v.replace('?', '').split('|') } : { type: 'string' };
+  return COACH_TOOLS.map(([name, description, p]) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, ty(v)])), required: Object.entries(p).filter(([, v]) => !v.endsWith('?')).map(([k]) => k) } } }));
+}
+function runTool(me, name, a) {
+  const rate = +S.get('jumana', 'rate', 700);
+  switch (name) {
+    case 'add_task': S.put(me, 'todos', { text: a.text, due: a.due || '', done: false }); return 'Added task: ' + a.text;
+    case 'complete_task': { const t = S.item(me, 'todos', a.id); if (!t) return 'No such task'; S.put(me, 'todos', Object.assign(t, { done: true })); return 'Done: ' + t.text; }
+    case 'add_block': { if (mins(a.end) <= mins(a.start)) return 'End must be after start'; const ds = a.weekdays ? [0, 1, 2, 3, 4] : [+a.day]; ds.forEach(d => S.put('shared', 'blocks', { who: a.who, day: d, start: a.start, end: a.end, title: a.title, kind: KINDS[a.kind] ? a.kind : 'other' })); return `Added "${a.title}" to ${NAME[a.who]}'s ${ds.map(d => DAYS[d]).join(', ')} ${a.start}–${a.end}`; }
+    case 'remove_block': { const b = S.item('shared', 'blocks', a.id); if (!b) return 'No such block'; S.del('shared', 'blocks', a.id); return `Removed "${b.title}" (${DAYS[b.day]})`; }
+    case 'add_deadline': S.put('shared', 'deadlines', { title: a.title, date: a.date }); return `Added ${a.title} on ${a.date}`;
+    case 'add_student': { const s = S.put('jumana', 'students', Object.assign({}, a.id ? S.item('jumana', 'students', a.id) : {}, a, { rate: a.rate || '' })); return 'Saved student ' + s.name; }
+    case 'log_session': { const s = S.item('jumana', 'students', a.student_id); if (!s) return 'No such student'; const amt = +a.amount || +s.rate || rate; S.put('jumana', 'sessions', { sid: s.id, date: a.date || today(), amount: amt, paid: false }); return `Logged ${s.name} on ${a.date} (${lkr(amt)})`; }
+    case 'mark_session_paid': { let n = 0; (a.ids || []).forEach(id => { const x = S.item('jumana', 'sessions', id); if (x) { S.put('jumana', 'sessions', Object.assign(x, { paid: !!a.paid })); n++; } }); return `Marked ${n} session(s) ${a.paid ? 'paid' : 'unpaid'}`; }
+    case 'set_tutor_rate': if (!(+a.rate > 0)) return 'Invalid rate'; S.set('jumana', 'rate', +a.rate); return 'Default rate now ' + lkr(a.rate);
+    case 'add_shopping': (a.items || []).forEach(t => S.put('shared', 'shop', { text: t, by: me, done: false })); return 'Added to shopping: ' + (a.items || []).join(', ');
+    case 'set_meal': { const m = Object.assign({}, S.get('shared', 'meals', {})); m['d' + a.day] = a.meal; S.set('shared', 'meals', m); return `${DAYS[a.day]} dinner: ${a.meal}`; }
+    case 'add_lead': S.put('akmal', 'leads', { name: a.name, what: a.what || '', value: +a.value || 0, next: a.next || '', stage: 'lead' }); return 'Added lead ' + a.name;
+    case 'update_lead': { const x = S.item('akmal', 'leads', a.id); if (!x) return 'No such lead'; if (a.stage) x.stage = a.stage; if (a.value != null) x.value = +a.value; if (a.next) x.next = a.next; if (x.stage === 'paid' && !x.paidOn) x.paidOn = today(); S.put('akmal', 'leads', x); return `Updated ${x.name} (${x.stage})`; }
+    case 'set_income_target': S.set('akmal', 'target', +a.amount || 0); return 'Target ' + lkr(a.amount);
+    case 'log_workout': S.put('akmal', 'gymlog', { id: a.date || today(), at: Date.now() }); return 'Workout logged ' + (a.date || today());
+    case 'set_career_inputs': { const v = Object.assign({}, S.get('jumana', 'roi', {})); Object.keys(ROI_DEF).forEach(k => { if (a.values && a.values[k] != null) v[k] = +a.values[k]; }); S.set('jumana', 'roi', v); return 'Career inputs updated'; }
+    case 'add_note': S.put(me, 'notes', { text: a.text, at: today() }); return 'Saved note';
+  }
+  return 'Unknown action';
+}
+function snapshot(me) {
+  const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] !== undefined && o[k] !== '').map(k => [k, o[k]]));
+  const d = {
+    today: today() + ' (' + DAYS[dow(new Date())] + ')', user: NAME[me],
+    week: { jumana: load('jumana'), akmal: load('akmal') },
+    blocks: S.list('shared', 'blocks').map(b => pick(b, ['id', 'who', 'day', 'start', 'end', 'title', 'kind'])),
+    deadlines: S.list('shared', 'deadlines').map(x => pick(x, ['id', 'title', 'date'])),
+    my_open_tasks: S.list(me, 'todos').filter(t => !t.done).map(t => pick(t, ['id', 'text', 'due'])),
+    shopping_open: S.list('shared', 'shop').filter(x => !x.done).map(x => x.text),
+    meals: S.get('shared', 'meals', {}),
+    tutoring: { default_rate: +S.get('jumana', 'rate', 700), students: S.list('jumana', 'students').map(s => pick(s, ['id', 'name', 'subject', 'rate', 'next'])),
+      sessions_last_90d: S.list('jumana', 'sessions').filter(s => daysUntil(s.date) > -90).map(s => pick(s, ['id', 'sid', 'date', 'amount', 'paid'])) },
+    income: { target: +S.get('akmal', 'target', 0), leads: S.list('akmal', 'leads').map(x => pick(x, ['id', 'name', 'what', 'value', 'stage', 'next', 'paidOn'])) },
+    exercise: { streak: streak(), last_30d: S.list('akmal', 'gymlog').map(x => x.id).filter(x => daysUntil(x) > -30).sort() },
+    career: { inputs: Object.assign({}, ROI_DEF, S.get('jumana', 'roi', {})), scores: S.get('jumana', 'roiScores', {}), notes: S.get('jumana', 'roiNotes', '') }
+  };
+  return JSON.stringify(d);
+}
+function systemPrompt(me) {
+  return `You are the coach inside "Our Week", a private planner for a Sri Lankan couple, Akmal and Jumana. You are talking to ${NAME[me]}.
+Jumana: works Mon–Fri and Saturday half day; studies BSc (Hons) Biomedical Science at ICBT (self-study, only attends exams and lab practicals); tutors students part-time through a matching company (paid per session); cooks; is weighing a Sunday internship at BioLoom Islands (Molecular Diagnostics pathway, 3 months of Sundays, fee unknown). Her biggest problem is overload.
+Akmal: intern forward deployed engineer and marketer at Terminus; building and marketing his own apps; wants more income streams, urgent cash and long-term wealth; building a daily exercise habit.
+Your jobs: (1) change things in the app with the tools when asked (use ids from the data; never invent ids); (2) track and give insights from the data (numbers, trends, what's overdue); (3) coach: short, warm, practical, one or two concrete next steps; (4) recommend: protect rest and sleep, flag overload, suggest what to drop or move, suggest ways to earn with Akmal's existing skills.
+Rules: Money is LKR. Times are Sri Lanka time. Be brief (under 120 words unless asked for detail). Use plain text with short lines or "- " bullets, no markdown headings or tables. Don't make up facts about people, salaries or companies; say when you're guessing. Not a doctor or financial adviser: for health or serious money decisions, suggest a professional. If someone sounds in crisis or mentions self-harm, tell them to call 1926 (Sri Lanka national mental health helpline, 24h) or 1990 for an ambulance, and be kind.
+Current app data (JSON): ${snapshot(me)}`;
+}
+async function askCoach(messages) {
+  const r = await fetch(S.fnUrl + 'ourweek-coach', { method: 'POST', headers: { apikey: S.key, Authorization: 'Bearer ' + await S.token(), 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, tools: toolSchema() }) }).catch(() => { throw new Error("You're offline. The coach needs internet."); });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'The coach is unavailable. Try again.');
+  return j.message;
+}
+const QUICK = {
+  jumana: ['How is my week looking?', 'Plan my study for this week', 'How much have I earned tutoring this month?', 'Should I do the BioLoom internship?'],
+  akmal: ['How is my income this month?', 'What should I do today to earn more?', 'How is my exercise habit going?', 'How is Jumana\'s week? How can I help?']
+};
+let coachBusy = false;
+function coach(me) {
+  const key = 'ow.chat.' + me;
+  let hist = []; try { hist = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) {}
+  const notes = S.list(me, 'notes').sort((a, b) => b.u - a.u).slice(0, 5);
+  const bubble = m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>` : m.role === 'assistant' && m.content ? `<div class="msg ai">${esc(m.content).replace(/\n/g, '<br>')}</div>` : m.role === 'done' ? `<div class="msg act">✓ ${esc(m.content)}</div>` : '';
+  const el = frame('Coach', `
+  ${notes.length ? `<section><h2>Saved insights</h2><ul class="list small">${notes.map(n => `<li>${esc(n.text)}<button class="x" data-nd="${n.id}">×</button></li>`).join('')}</ul></section>` : ''}
+  <section class="chat" id="chat">${hist.map(bubble).join('') || `<p class="muted">Ask me to change your plan, log things, or coach you. For example: "Log a session with Nimal yesterday", "Add rice and eggs to shopping", "Move my study to 8pm".</p>`}${coachBusy ? '<div class="msg ai muted">Thinking…</div>' : ''}</section>
+  <div class="quick">${QUICK[me].map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+  <form id="cf" class="inline chatbar"><input name="m" placeholder="Message the coach" autocomplete="off" required ${coachBusy ? 'disabled' : ''}><button class="btn sm" ${coachBusy ? 'disabled' : ''}>Send</button></form>
+  ${hist.length ? '<p class="small"><a href="#coach" data-clear>Clear chat</a></p>' : ''}
+  <p class="muted small">Uses AI (a few cents per chat, capped). It can make mistakes, so check changes in the other tabs.</p><div class="chatpad"></div>`, me);
+  const box = $('#chat', el); box.lastElementChild && box.lastElementChild.scrollIntoView({ block: 'end' });
+  const save = () => localStorage.setItem(key, JSON.stringify(hist.slice(-40)));
+  async function send(text) {
+    if (coachBusy || !text) return;
+    coachBusy = true; hist.push({ role: 'user', content: text }); save(); render();
+    try {
+      const convo = hist.filter(m => m.role === 'user' || (m.role === 'assistant' && m.content)).slice(-12).map(m => ({ role: m.role, content: m.content }));
+      let msgs = [{ role: 'system', content: systemPrompt(me) }].concat(convo);
+      for (let round = 0; round < 4; round++) {
+        const m = await askCoach(msgs);
+        if (m.tool_calls && m.tool_calls.length) {
+          msgs.push({ role: 'assistant', content: m.content || '', tool_calls: m.tool_calls });
+          m.tool_calls.forEach(tc => {
+            let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}
+            let res; try { res = runTool(me, tc.function.name, args); } catch (e) { res = 'Failed: ' + e.message; }
+            hist.push({ role: 'done', content: res });
+            msgs.push({ role: 'tool', tool_call_id: tc.id, content: res });
+          });
+          msgs[0] = { role: 'system', content: systemPrompt(me) }; // fresh data after changes
+          continue;
+        }
+        hist.push({ role: 'assistant', content: m.content || 'Done.' });
+        break;
+      }
+    } catch (e) { hist.push({ role: 'assistant', content: e.message }); }
+    coachBusy = false; save(); if (view === 'coach') render();
+  }
+  $('#cf', el).onsubmit = e => { e.preventDefault(); send(formData(e.target).m); };
+  on(el, 'click', '[data-q]', (e, t) => send(t.dataset.q));
+  on(el, 'click', '[data-clear]', e => { e.preventDefault(); hist = []; save(); render(); });
+  on(el, 'click', '[data-nd]', (e, t) => { S.del(me, 'notes', t.dataset.nd); render(); });
+  if (!coachBusy) setTimeout(() => { const i = $('#cf input'); if (i && matchMedia('(pointer:fine)').matches) i.focus(); }, 0);
+}
+
 // ---------- SETTINGS ----------
 function settings(me) {
   const el = frame('Settings', `
@@ -336,7 +463,7 @@ function settings(me) {
 }
 
 // ---------- router ----------
-const ROUTES = { home, week, tutor, career, income, gym, shop, settings };
+const ROUTES = { home, week, tutor, career, income, gym, shop, settings, coach };
 function render() {
   const me = S.me;
   if (!me) return login();

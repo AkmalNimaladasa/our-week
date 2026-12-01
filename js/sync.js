@@ -142,17 +142,18 @@ window.Store = {
     setSession(await call('/auth/v1/token?grant_type=password', { body: { email, password } }));
     await pull();
   },
-  async sendCode(email) {
+  async signUp(email, password) {
     email = email.trim().toLowerCase();
     if (!PEOPLE[email]) throw new Error('This app is private to Akmal and Jumana.');
-    await call('/auth/v1/recover', { body: { email } });
+    let r;
+    try { r = await fetch(URL_ + '/functions/v1/ourweek-signup', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) }); }
+    catch (e) { throw new Error("You're offline. Connect to the internet to sign up."); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Sign-up failed. Try again.');
+    await this.logIn(email, password);
   },
-  async setPasswordWithCode(email, code, password) {
-    email = email.trim().toLowerCase();
-    setSession(await call('/auth/v1/verify', { body: { type: 'recovery', email, token: String(code).replace(/\D/g, '') } }));
-    await call('/auth/v1/user', { method: 'PUT', token: await token(), body: { password } });
-    await pull();
-  },
+  async token() { return token(); },
+  fnUrl: URL_ + '/functions/v1/', key: KEY,
   async logOut() {
     try { await flush(); } catch (e) {}
     try { await call('/auth/v1/logout', { token: await token() }); } catch (e) {}

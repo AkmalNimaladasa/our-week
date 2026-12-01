@@ -5,7 +5,8 @@ Private planner PWA for Akmal and Jumana. It covers the week plan with a load me
 - Live: https://akmalnimaladasa.github.io/our-week/
 - No build step. Plain HTML/CSS/JS, hosted on GitHub Pages.
 - Data: Supabase project `hjfnvsgvngydhhiimbis` (shared with Code Prodigy, free tier), table `public.hh_docs` with 3 rows: `shared`, `jumana`, `akmal`. Row-level security lets only `akmal.yasaz@gmail.com` and `jumanakareemjk@gmail.com` read or write.
-- Logins: those two accounts exist already. Sign-up isn't possible in the app. First login: "First time, or forgot password?" emails a 6-digit code (the sender shows as Code Prodigy), then you set your own password.
+- Logins: "First time? Sign up" with email + password, no email confirmation. Only the two emails are accepted, and each can sign up once (Edge Function `ourweek-signup`, claims in `public.hh_claims`). To reset a password, delete that email's row from `hh_claims` and sign up again.
+- Coach tab: AI chat that reads the app data and can change it (tasks, week plan, tutoring, shopping, leads, workouts, career inputs). Calls go through the Edge Function `ourweek-coach` (Roar AI, claude-haiku-5-5, key in the function secret ROAR_API_KEY, $5/month hard cap on the key, 80 requests per person per day in `public.hh_ai_usage`).
 - Offline: edits save on the device and sync when back online. Each item keeps its latest edit, so the phone and the laptop don't overwrite each other.
 - Backup: Settings → Download a backup (JSON).
 
