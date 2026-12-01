@@ -1,6 +1,6 @@
 # Our Week
 
-Private planner PWA for Akmal and Jumana. It covers the week plan with a load meter, Jumana's tutoring log (default LKR 700 per session, editable), the career-decision ROI tab (BioLoom Sunday internship vs ICBT), Akmal's income pipeline and exercise streak, and a shared shopping list and meal plan.
+Private, gamified, romantic planner PWA for Akmal and Jumana (v2). It covers the week plan with a load meter, Jumana's tutoring log (default LKR 700 per session, editable), the career-decision ROI tab (BioLoom Sunday internship vs ICBT), Akmal's income pipeline and exercise streak, and a shared shopping list and meal plan.
 
 - Live: https://akmalnimaladasa.github.io/our-week/
 - No build step. Plain HTML/CSS/JS, hosted on GitHub Pages.
@@ -10,10 +10,19 @@ Private planner PWA for Akmal and Jumana. It covers the week plan with a load me
 - Offline: edits save on the device and sync when back online. Each item keeps its latest edit, so the phone and the laptop don't overwrite each other.
 - Backup: Settings → Download a backup (JSON).
 
-## Restore / rebuild
-1. Run `tools/schema.sql` in the Supabase SQL editor.
-2. Create the two users (Auth → Users → Add user, auto-confirm).
-3. Update `URL_`/`KEY` in `js/sync.js` if the project changes.
+## v2 features
+- **Home:** couple card with a love plant that grows with your combined XP, 3 daily quests that open a 🎁 chest, habit rings, today's focus tasks, partner status with a 💗 Cheer button, and the next special-day countdown.
+- **Plan:** shared tasks (me, partner or both; due date, time, repeat, priority), one-tap quick add, a brain dump the coach sorts into tasks, and the week timetable with a load meter.
+- **Habits:** tap-to-tick rings, per-habit 🔥 streaks with one free rest day per week, a 4-week heatmap, one-tap habit ideas, and shared "both" habits.
+- **Us:** a question of the day (your partner's answer unlocks once you answer), a weekly check-in, love notes, "Remember about…" (favourites, sizes, gift ideas…), a know-me quiz built from past answers, special days and the anniversary counter, and love coupons bought with 💗 hearts.
+- **Coach:** AI with tools for every part of the app (tasks, habits, timetable, dates, memories, notes, shopping, tutoring, leads, settings, navigation), plus voice input.
+- **Rewards:** XP and hearts are a ledger keyed by reason (`<doc>.c.xp`), so a reward can't be paid twice, and unticking takes it back.
+- **Free AI:** the Groq key is stored in the private `shared` doc (RLS: only the two of you), so both phones use it. The browser calls Groq directly.
 
-## Updating
-Bump `?v=` in index.html and the matching entries plus `CACHE` in sw.js together, then push.
+## Code
+Edit `src/*.js`, then run `sh build.sh` (concatenates into `js/app.js`, bumps cache versions). `test.html` (gitignored) is an offline harness: `python3 -m http.server 8080`, then open `/test.html?as=akmal`.
+
+## Restore / rebuild
+1. Run `tools/schema.sql` and `tools/ai_usage.sql` in the Supabase SQL editor.
+2. Deploy `supabase/functions/*` (signup and the paid-fallback coach).
+3. Update `URL_`/`KEY` in `js/sync.js` if the project changes.
