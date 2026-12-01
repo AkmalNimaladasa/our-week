@@ -6,7 +6,9 @@ const MODEL = 'claude-haiku-5-5';
 const DAILY_CAP = 80; // requests per person per day (each tool round counts as one)
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SRK = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const ROAR = Deno.env.get('ROAR_API_KEY')!;
+const ROAR = Deno.env.get('ROAR_API_KEY') || '';
+const GROQ = Deno.env.get('GROQ_API_KEY') || ''; // free tier; used first when set, Roar is the paid fallback
+const GROQ_MODEL = 'openai/gpt-oss-120b';
 const ORIGINS = ['https://akmalnimaladasa.github.io', 'http://localhost:8080'];
 
 function cors(origin: string | null) {
@@ -43,11 +45,14 @@ Deno.serve(async (req) => {
     const size = JSON.stringify(messages).length;
     if (!messages.length || size > 120000) return out({ error: 'Message too long.' }, 400, h);
 
-    const r = await fetch('https://api.roar-ai.com/v1/chat/completions', {
+    const ask = (url: string, key: string, model: string) => fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ROAR },
-      body: JSON.stringify({ model: MODEL, messages, tools, tool_choice: tools ? 'auto' : undefined, max_tokens: 900, temperature: 0.4 }),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ model, messages, tools, tool_choice: tools ? 'auto' : undefined, max_tokens: 900, temperature: 0.4 }),
     });
+    let r = GROQ ? await ask('https://api.groq.com/openai/v1/chat/completions', GROQ, GROQ_MODEL) : null;
+    if ((!r || !r.ok) && ROAR) r = await ask('https://api.roar-ai.com/v1/chat/completions', ROAR, MODEL);
+    if (!r) return out({ error: 'The coach is not set up yet.' }, 503, h);
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || !j.choices) {
       await fetch(SB_URL + '/rest/v1/rpc/hh_ai_bump', { method: 'POST', headers: { apikey: SRK, Authorization: 'Bearer ' + SRK, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_email: email, p_day: day, p_n: -1 }) });
