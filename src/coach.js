@@ -70,10 +70,10 @@ function runTool(me, name, a) {
     }
     case 'delete_items': { if (!COLLS[a.collection]) return 'Unknown collection'; const doc = docOf(a.collection); let n = 0; (a.ids || []).forEach(id => { if (S.item(doc, a.collection, id)) { S.del(doc, a.collection, id); n++; } }); return `Deleted ${n} from ${a.collection}`; }
     case 'set_setting': { const s = SETTINGS[a.key]; if (!s) return 'Unknown setting'; let v = a.value; if (a.key === 'tutor_rate' || a.key === 'income_target') v = +v || 0; if (a.key === 'meals' && typeof v === 'object') v = Object.assign({}, S.get(s[0], s[1], {}), v); S.set(s[0], s[1], v); return 'Set ' + a.key; }
-    case 'log_money': { const x = logTx(me, { type: a.type, amt: a.amount, cat: a.cat, note: a.note, date: a.date, who: a.who }); return `Logged ${a.type} ${lkr(x.amt)} (${catOf(a.type, x.cat)[2]})`; }
+    case 'log_money': { const x = logTx(me, { type: a.type, amt: a.amount, cat: a.cat, note: a.note, date: a.date, who: a.who, account: a.account }); return `Logged ${a.type} ${lkr(x.amt)} (${catOf(a.type, x.cat)[2]})`; }
     case 'set_budget': { const m = a.month || month(); const b = Object.assign({}, budgetOf(m) || {}); Object.entries(a.amounts || {}).forEach(([k, v]) => { b[k] = Math.max(0, +v || 0); }); S.set(M, 'budget|' + m, b); return 'Budget updated for ' + m; }
     case 'pay_debt': return payDebt(me, a.debt_id, a.amount);
-    case 'update_balance': { const c = a.kind === 'investment' ? 'invest' : 'accounts'; const x = S.item(M, c, a.id); if (!x) return 'Not found'; if (c === 'invest') S.put(M, c, Object.assign(x, { value: +a.value, upd: today(), hist: (x.hist || []).concat([[today(), +a.value]]).slice(-24) })); else S.put(M, c, Object.assign(x, { bal: +a.value, upd: today() })); return 'Updated ' + x.name; }
+    case 'update_balance': { const c = a.kind === 'investment' ? 'invest' : 'accounts'; const x = S.item(M, c, a.id); if (!x) return 'Not found'; if (c === 'invest') S.put(M, c, Object.assign(x, { value: +a.value, upd: today(), hist: (x.hist || []).concat([[today(), +a.value]]).slice(-24) })); else S.put(M, c, Object.assign(x, { opening: (+a.value || 0) - accountDelta(x.id), bal: +a.value, upd: today() })); return 'Updated ' + x.name; }
     case 'water_plants': { (a.ids || []).forEach(id => careAct(me, id, a.kind || 'water')); return `Logged ${a.kind || 'water'} for ${(a.ids || []).length} plant(s)`; }
     case 'add_need': addNeed(a.text, a.emoji, a.urg); return 'Asked Akmal: ' + a.text;
     case 'open_screen': pendingNav = '#' + a.screen; return 'Opening ' + a.screen;
@@ -95,7 +95,7 @@ function snapshot(me) {
     dates: upcomingDates().slice(0, 4).map(d => ({ t: d.title, in: daysUntil(d.next) })),
     deadlines: S.list('shared', 'deadlines').filter(x => daysUntil(x.date) >= 0).slice(0, 5).map(x => pick(x, ['title', 'date'])),
     remember: S.list('shared', 'memories').filter(m => m.about === you).slice(-10).map(m => m.text),
-    money: { step: bs.cur.n + ' ' + bs.cur.title, pct: Math.round(bs.cur.pct * 100), net_worth: Math.round(netWorth()), month_in: monthSum(month(), 'income'), month_out: monthSum(month(), 'expense'), debts: debtsOf().filter(d => +d.bal > 0).map(d => pick(d, ['id', 'name', 'bal'])), accounts: accts().map(a => pick(a, ['id', 'name', 'bal'])) },
+    money: { step: bs.cur.n + ' ' + bs.cur.title, pct: Math.round(bs.cur.pct * 100), net_worth: Math.round(netWorth()), month_in: monthSum(month(), 'income'), month_out: monthSum(month(), 'expense'), debts: debtsOf().filter(d => +d.bal > 0).map(d => pick(d, ['id', 'name', 'bal'])), accounts: accts().map(a => ({ id: a.id, name: a.name, bal: Math.round(accountBal(a)) })) },
     shopping: S.list('shared', 'shop').filter(x => !x.done).map(x => x.text).slice(0, 15),
     plants_thirsty: S.list('shared', 'plants').filter(p => plantDue(p) <= 0).map(p => ({ id: p.id, n: p.nick || p.common || p.name })),
     students: me === 'jumana' ? S.list('jumana', 'students').map(s => ({ id: s.id, n: s.name })) : undefined

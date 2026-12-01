@@ -21,19 +21,41 @@ function avgOver(type) {
 }
 const accts = k => S.list(M, 'accounts').filter(a => !k || a.kind === k);
 const sumBal = xs => xs.reduce((a, x) => a + (+x.bal || 0), 0);
+const signedTx = t => t.type === 'income' || t.type === 'transfer_in' ? (+t.amt || 0) : t.type === 'expense' || t.type === 'transfer_out' ? -(+t.amt || 0) : 0;
+const accountDelta = id => txs().filter(t => t.account === id).reduce((a, t) => a + signedTx(t), 0);
+const accountBal = a => (+a.opening || 0) + accountDelta(a.id);
+const accountSum = xs => xs.reduce((a, x) => a + accountBal(x), 0);
+const liquidBal = () => accountSum(accts().filter(a => a.kind === 'bank' || a.kind === 'cash'));
+function ensureMoneyLedger() {
+  if (+S.get(M, 'ledgerVersion', 0) >= 2) return;
+  let as = accts();
+  if (!as.length) {
+    S.put(M, 'accounts', { name: 'Wallet cash', kind: 'cash', opening: 0, bal: 0, upd: today() });
+    const bank = S.put(M, 'accounts', { name: 'Bank account', kind: 'bank', opening: 0, bal: 0, upd: today() });
+    txs().filter(t => !t.account).forEach(t => S.put(M, 'tx', Object.assign(t, { account: bank.id })));
+  } else {
+    const def = as.find(a => a.kind === 'bank') || as.find(a => a.kind === 'cash') || as[0];
+    txs().filter(t => !t.account).forEach(t => S.put(M, 'tx', Object.assign(t, { account: def.id })));
+    as = accts();
+    as.forEach(a => {
+      if (a.opening == null) S.put(M, 'accounts', Object.assign(a, { opening: (+a.bal || 0) - accountDelta(a.id) }));
+    });
+  }
+  S.set(M, 'ledgerVersion', 2);
+}
 const debtsOf = home => S.list(M, 'debts').filter(d => home === undefined ? true : home ? d.kind === 'home' : d.kind !== 'home');
 const invs = () => S.list(M, 'invest');
 const invValue = () => invs().reduce((a, i) => a + (+i.value || 0), 0);
-function netWorth() { return sumBal(accts()) + invValue() - sumBal(debtsOf()); }
+function netWorth() { return accountSum(accts()) + invValue() - sumBal(debtsOf()); }
 
 function babySteps() {
-  const E = sumBal(accts('emergency')), exp = avgOver('expense'), inc = avgOver('income');
+  const E = accountSum(accts('emergency')), exp = avgOver('expense'), inc = avgOver('income');
   const cons = debtsOf(false), cLeft = sumBal(cons), cStart = cons.reduce((a, d) => a + Math.max(+d.start || 0, +d.bal || 0), 0);
   const starter = +mset('starter') || 100000, full = Math.round(exp * (+mset('months') || 3));
   const retire = +mset('retire') || 0, need15 = inc * .15;
   const homeD = debtsOf(true), hLeft = sumBal(homeD), hStart = homeD.reduce((a, d) => a + Math.max(+d.start || 0, +d.bal || 0), 0);
-  const homeFund = sumBal(accts('home')), homeT = +mset('homeTarget') || 0;
-  const edu = sumBal(accts('education')), eduT = +mset('eduTarget') || 0;
+  const homeFund = accountSum(accts('home')), homeT = +mset('homeTarget') || 0;
+  const edu = accountSum(accts('education')), eduT = +mset('eduTarget') || 0;
   const pc = (h, t) => t > 0 ? Math.max(0, Math.min(1, h / t)) : 0;
   const s = [
     { n: 1, icon: '🛟', title: 'Starter emergency fund', sub: `Save ${lkr(starter)} for surprises`, have: E, target: starter, pct: pc(E, starter), done: E >= starter,
@@ -87,17 +109,36 @@ function moneyCheck(me) {
 }
 function celebrate(icon, title, html, snd) { setTimeout(() => { burst(90); sfx(snd || 'fanfare'); modal(`<div class="chest">${icon}</div><h2 class="display">${title}</h2><p>${html}</p>`); }, 400); }
 function logTx(me, t) {
-  const x = S.put(M, 'tx', { type: t.type, amt: Math.abs(+t.amt || 0), cat: t.cat || 'other', note: t.note || '', date: t.date || today(), who: t.who || me });
+  const account = t.account || (accts('bank')[0] || accts('cash')[0] || accts()[0] || {}).id;
+  const x = S.put(M, 'tx', { type: t.type, amt: Math.abs(+t.amt || 0), cat: t.cat || 'other', note: t.note || '', date: t.date || today(), who: t.who || me, account });
   const n = txs().filter(y => y.who === me && y.date === today()).length;
   if (n <= 5) award(me, 'tx|' + today() + '|' + n, 3, 1, 'Logged money', { quiet: true });
   sfx('cash'); floatText(t.type === 'income' ? '+ ' + lkr(x.amt) : '− ' + lkr(x.amt));
   return x;
 }
-function payDebt(me, id, amt) {
+function editTx(me, id) {
+  const t = S.item(M, 'tx', id); if (!t) return;
+  const opts = accts().map(a => `<option value="${a.id}" ${a.id === t.account ? 'selected' : ''}>${esc(a.name)} · ${lkr(accountBal(a))}</option>`).join('');
+  const m = modal(`<h2 class="display">Edit transaction</h2><form id="etx" class="stack">
+    <div class="row2"><label>Type<select name="type"><option value="expense" ${t.type === 'expense' ? 'selected' : ''}>Spent</option><option value="income" ${t.type === 'income' ? 'selected' : ''}>Earned</option></select></label><label>Amount (LKR)<input name="amt" type="number" inputmode="decimal" step="any" min="0" value="${+t.amt || 0}" required></label></div>
+    <label>Account<select name="account">${opts}</select></label><label>What for?<input name="note" value="${esc(t.note || '')}"></label><label>Date<input name="date" type="date" value="${t.date || today()}"></label>
+    <button class="btn wide">Save changes</button></form>`, 'form');
+  $('[data-close]', m).remove();
+  $('#etx', m).onsubmit = e => { e.preventDefault(); const f = formData(e.target); if (!(+f.amt > 0)) return toast('Enter an amount'); S.put(M, 'tx', Object.assign(t, { type: f.type, amt: +f.amt, account: f.account, note: f.note, date: f.date })); closeModal(); sfx('cash'); reloadKeep(); };
+}
+function transferMoney(me) {
+  const as = accts(); if (as.length < 2) return toast('Add at least two accounts first');
+  const options = as.map(a => `<option value="${a.id}">${esc(a.name)} · ${lkr(accountBal(a))}</option>`).join('');
+  const m = modal(`<h2 class="display">Transfer money</h2><form id="trf" class="stack"><label>From<select name="from">${options}</select></label><label>To<select name="to">${options}</select></label><label>Amount (LKR)<input name="amt" type="number" inputmode="decimal" min="0" step="any" required></label><button class="btn wide">Transfer</button><p class="muted small">Transfers move money between accounts but never change net worth.</p></form>`, 'form');
+  $('[data-close]', m).remove();
+  $('#trf', m).onsubmit = e => { e.preventDefault(); const f = formData(e.target), amt = +f.amt || 0; if (f.from === f.to) return toast('Choose two different accounts'); if (!(amt > 0)) return toast('Enter an amount'); const from = as.find(a => a.id === f.from); if (!from || amt > accountBal(from)) return toast('Not enough in that account'); const k = 'tr|' + Date.now().toString(36); S.put(M, 'tx', { type: 'transfer_out', amt, account: f.from, pair: k, date: today(), who: me, note: 'Transfer' }); S.put(M, 'tx', { type: 'transfer_in', amt, account: f.to, pair: k, date: today(), who: me, note: 'Transfer' }); closeModal(); sfx('cash'); floatText('Moved ' + lkr(amt)); reloadKeep(); };
+}
+function payDebt(me, id, amt, account) {
   const d = S.item(M, 'debts', id); if (!d) return 'No such debt';
   amt = Math.min(+amt || 0, +d.bal || 0); if (!(amt > 0)) return 'Nothing to pay';
   d.start = Math.max(+d.start || 0, +d.bal || 0); d.bal = Math.max(0, (+d.bal || 0) - amt); if (d.bal === 0) d.killed = today();
-  S.put(M, 'debts', d); S.put(M, 'tx', { type: 'expense', amt, cat: 'debt', note: 'Paid ' + d.name, date: today(), who: me });
+  account = account || (accts('bank')[0] || accts('cash')[0] || accts()[0] || {}).id;
+  S.put(M, 'debts', d); S.put(M, 'tx', { type: 'expense', amt, cat: 'debt', note: 'Paid ' + d.name, date: today(), who: me, account });
   award(me, 'dpay|' + d.id + '|' + today(), 8, 2, 'Debt payment', { quiet: true }); sfx('cash');
   return d.bal === 0 ? `${d.name} is paid off! 💥` : `Paid ${lkr(amt)} on ${d.name}. ${lkr(d.bal)} left.`;
 }
@@ -109,6 +150,7 @@ function numModal(title, label, val, cb, extra = '') {
 }
 
 function money(me) {
+  ensureMoneyLedger();
   const t = param('t') || 'steps';
   const tabs = seg([['#money', '🪜 Plan'], ['#money?t=month', '📅 Budget'], ['#money?t=worth', '📈 Worth'], ['#money?t=her', '💜 Jumana']], t === 'steps' ? '#money' : '#money?t=' + t);
   snapNW();
@@ -139,7 +181,7 @@ function money(me) {
     const planInc = b ? +b._income || 0 : 0, planned = b ? Object.keys(b).filter(k => k !== '_income').reduce((a, k) => a + (+b[k] || 0), 0) : 0;
     const left = planInc - planned;
     const rate = inc > 0 ? Math.round((inc - spent) / inc * 100) : null;
-    const list = txs(m).sort((a, x) => x.date.localeCompare(a.date) || x.u - a.u);
+    const list = txs(m).filter(x => x.type === 'income' || x.type === 'expense').sort((a, x) => x.date.localeCompare(a.date) || x.u - a.u);
     body = `<div class="row-between monthnav"><a href="#money?t=month&m=${prevMonth(m)}" class="chip">‹</a><b>${monthName(m)}</b><a href="#money?t=month&m=${prevMonth(m, -1)}" class="chip">›</a></div>
     <section class="card"><div class="tri"><div><span class="muted small">Earned</span><b class="pos">${lkr(inc)}</b></div><div><span class="muted small">Spent</span><b>${lkr(spent)}</b></div><div><span class="muted small">Kept</span><b class="${inc - spent >= 0 ? 'pos' : 'neg'}">${lkr(inc - spent)}</b></div></div>
     ${rate != null ? `<div class="muted small center">Savings rate <b>${rate}%</b> ${rate >= 20 ? '🔥 great' : rate >= 10 ? '👍 good' : rate >= 0 ? '🌱 a start' : '⚠️ spent more than earned'}</div>` : ''}</section>
@@ -147,7 +189,7 @@ function money(me) {
     <div class="seg small" id="ttype"><a data-ty="expense" class="on">Spent</a><a data-ty="income">Earned</a></div>
     <div class="qrow"><input name="amt" type="number" inputmode="decimal" step="any" min="0" placeholder="Amount (LKR)" required class="amt"><input name="note" placeholder="What for?"></div>
     <div class="chips wrap" id="tcats">${EXP_CATS.map(([k, e, n], i) => `<button type="button" class="chip ${i === 1 ? 'on' : ''}" data-cat="${k}">${e} ${n}</button>`).join('')}</div>
-    <div class="row2"><input type="date" name="date" value="${m === month() ? today() : m + '-01'}"><div class="chips">${[['akmal', 'Household'], ['jumana', 'Jumana (own)']].map(([w, l]) => `<button type="button" class="chip ${w === 'akmal' ? 'on' : ''}" data-twho="${w}">${l}</button>`).join('')}</div></div>
+    <div class="row2"><label>Account<select name="account">${accts().map(a => `<option value="${a.id}" ${a.kind === 'bank' ? 'selected' : ''}>${esc(a.name)} · ${lkr(accountBal(a))}</option>`).join('')}</select></label><label>Date<input type="date" name="date" value="${m === month() ? today() : m + '-01'}"></label></div><div class="chips">${[['akmal', 'Household'], ['jumana', 'Jumana (own)']].map(([w, l]) => `<button type="button" class="chip ${w === 'akmal' ? 'on' : ''}" data-twho="${w}">${l}</button>`).join('')}</div>
     <button class="btn wide">Log it 💸</button></form></section>
     <section class="card"><h2>🧮 Zero-based budget</h2>
     ${b ? `<div class="tri"><div><span class="muted small">Planned income</span><b>${lkr(planInc)}</b></div><div><span class="muted small">Given a job</span><b>${lkr(planned)}</b></div><div><span class="muted small">Left to assign</span><b class="${left === 0 ? 'pos' : left < 0 ? 'neg' : ''}">${lkr(left)}</b></div></div>
@@ -156,13 +198,13 @@ function money(me) {
     <div class="chips wrap">${EXP_CATS.filter(([k]) => !(+b[k] > 0)).map(([k, e, n]) => `<button class="chip" data-bud="${k}">+ ${e} ${n}</button>`).join('')}</div>
     <button class="btn ghost wide" data-planinc>Set planned income</button>`
     : `<p>Plan the month before it starts: give every rupee of income a job (spending, saving or the current Baby Step).</p>${prevB ? '<button class="btn wide" data-copyb>Copy last month\'s budget</button>' : ''}<button class="btn ${prevB ? 'ghost ' : ''}wide" data-newb>Start this month's budget</button>`}</section>
-    <section><h2>Transactions <span class="muted">${list.length}</span></h2><ul class="list">${list.slice(0, 60).map(x => { const c = catOf(x.type, x.cat); return `<li><span class="ce">${c[1]}</span><div class="cb"><b>${esc(x.note || c[2])}</b><div class="muted small">${fmtDate(x.date)} · ${NAME[x.who] || ''} · ${c[2]}</div></div><b class="${x.type === 'income' ? 'pos' : ''}">${x.type === 'income' ? '+' : '−'}${lkr(x.amt)}</b><button class="x" data-txdel="${x.id}">×</button></li>`; }).join('') || '<li class="muted">Nothing logged this month yet. Tip: tell the ✨ Coach "spent 2400 on groceries".</li>'}</ul></section>`;
+    <section><h2>Transactions <span class="muted">${list.length}</span></h2><ul class="list">${list.slice(0, 60).map(x => { const c = catOf(x.type, x.cat), a = S.item(M, 'accounts', x.account); return `<li><span class="ce">${c[1]}</span><button class="cb txedit" data-txedit="${x.id}"><b>${esc(x.note || c[2])}</b><div class="muted small">${fmtDate(x.date)} · ${a ? esc(a.name) : 'No account'} · ${c[2]}</div></button><b class="${x.type === 'income' ? 'pos' : ''}">${x.type === 'income' ? '+' : '−'}${lkr(x.amt)}</b><button class="x" data-txdel="${x.id}">×</button></li>`; }).join('') || '<li class="muted">Nothing logged this month yet. Tip: tell the ✨ Coach "spent 2400 on groceries".</li>'}</ul></section>`;
   } else {
     const hist = nwHistory(), acc = accts(), ds = debtsOf().sort((a, b) => (a.kind === 'home') - (b.kind === 'home') || (+a.bal || 0) - (+b.bal || 0)), iv = invs();
     const ivIn = iv.reduce((a, i) => a + (+i.invested || 0), 0), ivV = invValue(), gain = ivV - ivIn;
     const firstOpen = ds.find(d => d.kind !== 'home' && +d.bal > 0);
-    body = `<section class="card hero center"><div class="muted small">Net worth</div><div class="display big ${netWorth() >= 0 ? 'pos' : 'neg'}">${lkr(netWorth())}</div><div class="muted small">${lakh(netWorth())} · own ${lkr(sumBal(acc) + ivV)} · owe ${lkr(sumBal(ds))}</div>${spark(hist.map(h => h.v), 240, 46)}</section>
-    <section><h2>🏦 Accounts & savings <span class="muted">${lkr(sumBal(acc))}</span></h2><ul class="list">${acc.map(a => `<li data-acc="${a.id}"><div class="cb"><b>${esc(a.name)}</b><div class="muted small">${ACC_KINDS[a.kind] || ''}${a.upd ? ' · updated ' + fmtDate(a.upd) : ''}</div></div><b>${lkr(a.bal)}</b></li>`).join('') || '<li class="muted">Add your bank accounts, cash and your emergency fund.</li>'}</ul>
+    body = `<section class="card hero center"><div class="muted small">Live net worth</div><div class="display big ${netWorth() >= 0 ? 'pos' : 'neg'}">${lkr(netWorth())}</div><div class="muted small">Bank + wallet ${lkr(liquidBal())} · investments ${lkr(ivV)} · debts −${lkr(sumBal(ds))}</div>${spark(hist.map(h => h.v), 240, 46)}</section>
+    <section><div class="row-between"><h2>🏦 Accounts & savings <span class="muted">${lkr(accountSum(acc))}</span></h2><button class="chip" data-transfer>↔ Transfer</button></div><ul class="list">${acc.map(a => `<li data-acc="${a.id}"><div class="cb"><b>${esc(a.name)}</b><div class="muted small">${ACC_KINDS[a.kind] || ''} · updates from transactions</div></div><b>${lkr(accountBal(a))}</b></li>`).join('') || '<li class="muted">Add your bank accounts, cash and your emergency fund.</li>'}</ul>
     <form id="af2" class="qrow add"><select name="kind" class="kind">${Object.entries(ACC_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><input name="name" placeholder="Name" required><input name="bal" type="number" inputmode="decimal" placeholder="LKR" class="num" required><button class="btn round">+</button></form></section>
     <section><h2>⛄ Debt snowball <span class="muted">${lkr(sumBal(ds))}</span></h2><ul class="list">${ds.map(d => `<li class="${+d.bal <= 0 ? 'done' : ''}"><div class="cb"><b>${d === firstOpen ? '🎯 ' : ''}${esc(d.name)}</b><div class="muted small">${DEBT_KINDS[d.kind] || ''}${d.min ? ' · min ' + lkr(d.min) : ''}${d.rate ? ' · ' + d.rate + '%' : ''}</div>${+d.start ? `<span class="mini-bar"><i style="width:${Math.round((1 - (+d.bal || 0) / (+d.start || 1)) * 100)}%"></i></span>` : ''}</div><b>${+d.bal > 0 ? lkr(d.bal) : '💥 Paid'}</b>${+d.bal > 0 ? `<button class="btn sm" data-pay="${d.id}">Pay</button>` : ''}<button class="x" data-ddel2="${d.id}">×</button></li>`).join('') || '<li class="muted">No debts. Add any loans or cards, or enjoy being debt-free 🕊️</li>'}</ul>
     ${firstOpen ? `<p class="muted small">🎯 = attack this one first (smallest balance). Pay minimums on the rest.</p>` : ''}
@@ -186,8 +228,9 @@ function money(me) {
     on(tx, 'click', '[data-ty]', (e, b) => { ty = b.dataset.ty; cat = ty === 'income' ? 'salary' : 'food'; $$('[data-ty]', tx).forEach(x => x.classList.toggle('on', x === b)); drawCats(); });
     on(tx, 'click', '[data-cat]', (e, b) => { cat = b.dataset.cat; $$('[data-cat]', tx).forEach(x => x.classList.toggle('on', x === b)); });
     on(tx, 'click', '[data-twho]', (e, b) => { twho = b.dataset.twho; $$('[data-twho]', tx).forEach(x => x.classList.toggle('on', x === b)); });
-    tx.onsubmit = e => { e.preventDefault(); const f = formData(e.target); if (!(+f.amt > 0)) return toast('Enter an amount'); logTx(me, { type: ty, amt: +f.amt, cat, note: f.note, date: f.date, who: twho }); setTimeout(reloadKeep, 350); };
+    tx.onsubmit = e => { e.preventDefault(); const f = formData(e.target); if (!(+f.amt > 0)) return toast('Enter an amount'); logTx(me, { type: ty, amt: +f.amt, cat, note: f.note, date: f.date, who: twho, account: f.account }); setTimeout(reloadKeep, 350); };
   }
+  on(el, 'click', '[data-txedit]', (e, b) => editTx(me, b.dataset.txedit));
   on(el, 'click', '[data-txdel]', (e, b) => { S.del(M, 'tx', b.dataset.txdel); toast('Deleted'); reloadKeep(); });
   const curM = param('m') || month();
   on(el, 'click', '[data-newb]', () => { S.set(M, 'budget|' + curM, { _income: Math.round(avgOver('income')) || 0 }); reloadKeep(); });
@@ -195,24 +238,27 @@ function money(me) {
   on(el, 'click', '[data-planinc]', () => numModal('Planned income', 'Total expected income this month (LKR)', (budgetOf(curM) || {})._income || '', v => setBud(me, curM, '_income', v)));
   on(el, 'click', '[data-bud]', (e, b) => { const k = b.dataset.bud, c = catOf('expense', k); numModal(`${c[1]} ${c[2]}`, 'Budget for ' + monthName(curM) + ' (LKR)', (budgetOf(curM) || {})[k] || '', v => setBud(me, curM, k, v)); });
   // worth view
-  const af2 = $('#af2', el); if (af2) af2.onsubmit = e => { e.preventDefault(); const f = formData(e.target); S.put(M, 'accounts', { name: f.name, kind: f.kind, bal: +f.bal || 0, upd: today() }); sfx('cash'); reloadKeep(); };
-  on(el, 'click', '[data-acc]', (e, b) => { const a = S.item(M, 'accounts', b.dataset.acc); numModal(esc(a.name), 'Balance now (LKR)', a.bal, (v, f) => { if (f.del) { S.del(M, 'accounts', a.id); } else { const up = v > (+a.bal || 0); S.put(M, 'accounts', Object.assign(a, { bal: v, upd: today() })); if (up) { sfx('cash'); award(me, 'acc|' + a.id + '|' + today(), 5, 1, 'Updated savings', { quiet: true }); } } reloadKeep(); }, '<label class="chk"><input type="checkbox" name="del"> Delete this account</label>'); });
+  const af2 = $('#af2', el); if (af2) af2.onsubmit = e => { e.preventDefault(); const f = formData(e.target), v = +f.bal || 0; S.put(M, 'accounts', { name: f.name, kind: f.kind, opening: v, bal: v, upd: today() }); sfx('cash'); reloadKeep(); };
+  on(el, 'click', '[data-transfer]', () => transferMoney(me));
+  on(el, 'click', '[data-acc]', (e, b) => { const a = S.item(M, 'accounts', b.dataset.acc), old = accountBal(a); numModal(esc(a.name), 'Current balance (LKR)', old, (v, f) => { if (f.del) { if (txs().some(t => t.account === a.id)) return toast('Move or delete this account’s transactions first'); S.del(M, 'accounts', a.id); } else { const up = v > old; S.put(M, 'accounts', Object.assign(a, { opening: v - accountDelta(a.id), bal: v, upd: today() })); if (up) { sfx('cash'); award(me, 'acc|' + a.id + '|' + today(), 5, 1, 'Updated savings', { quiet: true }); } } reloadKeep(); }, '<label class="chk"><input type="checkbox" name="del"> Delete this account</label>'); });
   const df2 = $('#df2', el); if (df2) df2.onsubmit = e => { e.preventDefault(); const f = formData(e.target); S.put(M, 'debts', { name: f.name, kind: f.kind, bal: +f.bal || 0, start: +f.bal || 0, min: +f.min || 0, rate: +f.rate || 0 }); reloadKeep(); };
   on(el, 'click', '[data-pay]', (e, b) => { const d = S.item(M, 'debts', b.dataset.pay); numModal('Pay ' + esc(d.name), `Amount paid (balance ${lkr(d.bal)})`, d.min || '', v => { toast(payDebt(me, d.id, v)); reloadKeep(); }); });
   on(el, 'click', '[data-ddel2]', (e, b) => { S.del(M, 'debts', b.dataset.ddel2); reloadKeep(); });
   const if2 = $('#if2', el); if (if2) if2.onsubmit = e => { e.preventDefault(); const f = formData(e.target); const v = +f.value || +f.invested || 0; S.put(M, 'invest', { name: f.name, type: f.type, invested: +f.invested || 0, value: v, upd: today(), hist: [[today(), v]] }); sfx('coin'); reloadKeep(); };
   on(el, 'click', '[data-ival]', (e, b) => { const i = S.item(M, 'invest', b.dataset.ival); numModal('Update ' + esc(i.name), 'What is it worth today? (LKR)', i.value, (v, f) => { if (f.del) S.del(M, 'invest', i.id); else { const up = v > (+i.value || 0); S.put(M, 'invest', Object.assign(i, { value: v, upd: today(), hist: (i.hist || []).concat([[today(), v]]).slice(-24) })); sfx(up ? 'coin' : 'tick'); } reloadKeep(); }, '<label class="chk"><input type="checkbox" name="del"> Delete this investment</label>'); });
-  on(el, 'click', '[data-iadd]', (e, b) => { const i = S.item(M, 'invest', b.dataset.iadd); numModal('Add money to ' + esc(i.name), 'Amount added (LKR)', '', v => { const nv = (+i.value || 0) + v; S.put(M, 'invest', Object.assign(i, { invested: (+i.invested || 0) + v, value: nv, upd: today(), hist: (i.hist || []).concat([[today(), nv]]).slice(-24) })); award(me, 'inv|' + i.id + '|' + today(), 10, 3, 'Invested', { quiet: true }); sfx('coin'); floatText('📈 +' + lkr(v)); reloadKeep(); }); });
+  on(el, 'click', '[data-iadd]', (e, b) => { const i = S.item(M, 'invest', b.dataset.iadd); numModal('Add money to ' + esc(i.name), 'Amount added from your bank (LKR)', '', v => { const nv = (+i.value || 0) + v, a = accts('bank')[0] || accts('cash')[0]; S.put(M, 'invest', Object.assign(i, { invested: (+i.invested || 0) + v, value: nv, upd: today(), hist: (i.hist || []).concat([[today(), nv]]).slice(-24) })); if (a) S.put(M, 'tx', { type: 'transfer_out', amt: v, account: a.id, pair: 'inv|' + i.id + '|' + Date.now().toString(36), date: today(), who: me, note: 'Invested in ' + i.name }); award(me, 'inv|' + i.id + '|' + today(), 10, 3, 'Invested', { quiet: true }); sfx('coin'); floatText('📈 +' + lkr(v)); reloadKeep(); }); });
 }
 function quickMoneyBtns(cur) {
   const b = { 1: [['efund', '🛟 Add to emergency fund'], ['log', '📝 Log spending']], 2: [['debts', '⛄ Pay a debt'], ['log', '📝 Log spending']], 3: [['efund', '🛟 Add to emergency fund']], 4: [['retire', '🌱 Set retirement investing']], 5: [['log', '📝 Log spending']], 6: [['debts', '🏡 Home loan / fund']], 7: [['log', '📝 Log giving']] }[cur.n] || [];
   return `<div class="chips wrap">${b.map(([k, l]) => `<button class="chip on" data-qm="${k}">${l}</button>`).join('')}</div>`;
 }
 function addToKind(kind, defName) {
-  const a = accts(kind)[0];
-  numModal(a ? 'Add to ' + esc(a.name) : 'Start your ' + defName, a ? `Amount added (now ${lkr(a.bal)})` : 'Amount saved so far (LKR)', '', v => {
-    const me = S.me;
-    if (a) S.put(M, 'accounts', Object.assign(a, { bal: (+a.bal || 0) + v, upd: today() })); else S.put(M, 'accounts', { name: defName, kind, bal: v, upd: today() });
+  const old = accts(kind)[0];
+  numModal(old ? 'Add to ' + esc(old.name) : 'Start your ' + defName, old ? `Move from bank/wallet (now ${lkr(accountBal(old))})` : 'Move from bank/wallet (LKR)', '', v => {
+    const me = S.me, dest = old || S.put(M, 'accounts', { name: defName, kind, opening: 0, bal: 0, upd: today() });
+    const src = accts().find(x => x.id !== dest.id && (x.kind === 'bank' || x.kind === 'cash'));
+    if (src) { const k = 'save|' + kind + '|' + Date.now().toString(36); S.put(M, 'tx', { type: 'transfer_out', amt: v, account: src.id, pair: k, date: today(), who: me, note: 'To ' + defName }); S.put(M, 'tx', { type: 'transfer_in', amt: v, account: dest.id, pair: k, date: today(), who: me, note: 'From ' + src.name }); }
+    else S.put(M, 'accounts', Object.assign(dest, { opening: (+dest.opening || 0) + v, bal: accountBal(dest) + v, upd: today() }));
     award(me, 'save|' + kind + '|' + today(), 8, 2, 'Saved money', { quiet: true }); sfx('coin'); floatText('🛟 +' + lkr(v)); reloadKeep();
   });
 }

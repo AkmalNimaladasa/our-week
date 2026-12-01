@@ -377,3 +377,4 @@ input,select,textarea{border:3px solid var(--line);background:var(--in);color:va
 .cbar{display:flex;gap:4px;flex:1}.cbar i{flex:1;height:10px;border-radius:6px;background:#3a3270;border:2px solid #0d0a2b}.cbar i.on{background:linear-gradient(90deg,var(--gold),#ff9600)}
 .light .cbar i{background:var(--line);border-color:var(--line)}
 .flame{background:var(--card);border:3px solid var(--line);border-radius:999px;padding:2px 10px;font-size:14px;white-space:nowrap}
+.txedit{appearance:none;border:0;background:none;color:inherit;text-align:left;font:inherit;padding:0;cursor:pointer;min-width:0}.txedit:hover b{text-decoration:underline}
