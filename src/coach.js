@@ -35,10 +35,10 @@ function coachTools() {
     T('remember', 'Save something to remember about the spouse.', { about: { type: 'string', enum: ['akmal', 'jumana'] }, cat: { type: 'string', enum: MEM_CATS.map(c => c[0]) }, text: str('') }, ['about', 'cat', 'text']),
     T('add_shopping', 'Add items to the shared shopping list.', { items: arr({ type: 'string' }) }, ['items']),
     T('log_tutoring', 'Log a tutoring session for Jumana. amount defaults to the student or default rate.', { student_id: str(''), date: str('YYYY-MM-DD'), amount: num('') }, ['student_id']),
-    T('save_item', 'Generic create-or-update for ANY collection. Pass id to update (merges fields), omit id to create. Collections: ' + Object.entries(COLLS).map(([k, v]) => k + ' (' + v[1] + ')').join('; '), { collection: { type: 'string', enum: Object.keys(COLLS) }, id: str('omit to create'), fields: { type: 'object' } }, ['collection', 'fields']),
+    T('save_item', 'Create (no id) or update (with id) an item in any collection: ' + Object.keys(COLLS).join(', ') + '. Fields match the data you see.', { collection: { type: 'string', enum: Object.keys(COLLS) }, id: str('omit to create'), fields: { type: 'object' } }, ['collection', 'fields']),
     T('delete_items', 'Delete items by id from any collection. Only when the user clearly asks.', { collection: { type: 'string', enum: Object.keys(COLLS) }, ids: arr({ type: 'string' }) }, ['collection', 'ids']),
     T('set_setting', 'Change a setting. tutor_rate (LKR per session), income_target (LKR/month), meals (object d0..d6 → dinner text).', { key: { type: 'string', enum: Object.keys(SETTINGS) }, value: {} }, ['key', 'value']),
-    T('log_money', 'Log income or spending. Expense cats: ' + EXP_CATS.map(c => c[0]).join('|') + '. Income cats: ' + INC_CATS.map(c => c[0]).join('|'), { type: { type: 'string', enum: ['expense', 'income'] }, amount: num('LKR'), cat: str(''), note: str(''), date: str('YYYY-MM-DD'), who: { type: 'string', enum: ['akmal', 'jumana'] } }, ['type', 'amount']),
+    T('log_money', 'Log income or spending. cat e.g. food, transport, utils, fun, salary, tutor.', { type: { type: 'string', enum: ['expense', 'income'] }, amount: num('LKR'), cat: str(''), note: str(''), date: str('YYYY-MM-DD'), who: { type: 'string', enum: ['akmal', 'jumana'] } }, ['type', 'amount']),
     T('set_budget', 'Set this month\'s budget for categories (LKR). Use key _income for planned income.', { month: str('YYYY-MM, default current'), amounts: { type: 'object', description: 'category → LKR' } }, ['amounts']),
     T('pay_debt', 'Record a payment on a debt (debt snowball).', { debt_id: str(''), amount: num('') }, ['debt_id', 'amount']),
     T('update_balance', 'Set an account balance or investment value.', { kind: { type: 'string', enum: ['account', 'investment'] }, id: str(''), value: num('') }, ['kind', 'id', 'value']),
@@ -82,58 +82,48 @@ function runTool(me, name, a) {
 }
 let pendingNav = null;
 function snapshot(me) {
-  const pick = (o, ks) => { const r = {}; ks.forEach(k => { if (o[k] !== undefined && o[k] !== '' && o[k] !== false) r[k] = o[k]; }); return r; };
-  const recent = d => !d || daysUntil(d) > -45;
-  const you = other(me);
+  const pick = (o, ks) => { const r = {}; ks.forEach(k => { if (o[k] !== undefined && o[k] !== '' && o[k] !== false && o[k] !== null) r[k] = o[k]; }); return r; };
+  const you = other(me), bs = babySteps(), r = race();
   return JSON.stringify({
     now: today() + ' ' + DAYS[dow(new Date())] + ' ' + nowHM(), user: me,
-    race_this_week: race(), trophies: (({ akmal, jumana, tie }) => ({ akmal, jumana, tie }))(trophies()),
-    game: { me: { xp: xpOf(me), level: LV(xpOf(me)), hearts: heartsOf(me), streak: myStreak(me) }, spouse: { xp: xpOf(you), hearts: heartsOf(you), streak: myStreak(you) }, couple_level: LV(coupleXP(), 150), couple_streak: coupleStreak(), quests_today: questState(me).map(q => q.label + (q.done ? ' ✓' : '')) },
-    tasks_open: openTasks().sort(sortTasks).slice(0, 80).map(t => pick(t, ['id', 'title', 'who', 'due', 'time', 'pri', 'repeat'])),
-    tasks_done_7d: tasks().filter(t => t.done && daysUntil(t.doneAt || '2000-01-01') > -7).map(t => pick(t, ['title', 'doneBy', 'doneAt'])),
-    habits: habits().map(h => Object.assign(pick(h, ['id', 'name', 'emoji', 'who', 'days']), { streak_me: hStreak(h, me), done_today_me: hDone(h, me, today()), streak_spouse: h.who !== me ? hStreak(h, you) : undefined })),
-    week_load: Object.fromEntries(['jumana', 'akmal'].map(w => { const l = load(w); return [w, { free_h: Math.round(l.free / 6) / 10, planned_h: Math.round(l.used / 6) / 10, pct: l.pct, light_days: l.restDays }]; })),
-    blocks: S.list('shared', 'blocks').map(b => pick(b, ['id', 'who', 'day', 'start', 'end', 'title', 'kind'])),
-    deadlines: S.list('shared', 'deadlines').map(x => pick(x, ['id', 'title', 'date'])),
-    special_days: upcomingDates().slice(0, 12).map(d => Object.assign(pick(d, ['id', 'title', 'date', 'yearly', 'kind', 'note']), { in_days: daysUntil(d.next) })), days_married: daysTogether(),
-    remember_about_spouse: S.list('shared', 'memories').filter(m => m.about === you).map(m => pick(m, ['id', 'cat', 'text'])),
-    daily_answers: S.list('shared', 'answers').filter(a => recent(a.date)).slice(-30).map(a => ({ date: a.date, who: a.who, q: questionFor(a.date), a: a.text })),
-    checkins: S.list('shared', 'checkin').slice(-6).map(c => pick(c, ['who', 'date', 'score', 'thanks', 'more'])),
-    love_notes_recent: S.list('shared', 'love').sort((a, b) => b.u - a.u).slice(0, 6).map(n => pick(n, ['from', 'to', 'text', 'date'])),
-    coupons_waiting: S.list('shared', 'redeems').filter(r => !r.done).map(r => pick(r, ['by', 'name', 'date'])),
-    shopping_open: S.list('shared', 'shop').filter(x => !x.done).map(x => pick(x, ['id', 'text'])), meals: S.get('shared', 'meals', {}),
-    tutoring: { default_rate: +S.get('jumana', 'rate', 700), students: S.list('jumana', 'students').map(s => pick(s, ['id', 'name', 'subject', 'rate', 'next'])), sessions_60d: S.list('jumana', 'sessions').filter(s => daysUntil(s.date) > -60).map(s => pick(s, ['id', 'sid', 'date', 'amount', 'paid'])) },
-    income: { target: +S.get('akmal', 'target', 0), leads: S.list('akmal', 'leads').map(x => pick(x, ['id', 'name', 'what', 'value', 'stage', 'next', 'paidOn'])) },
-    career_bioloom_answers: S.get('jumana', 'career2', {}),
-    money: (() => { const bs = babySteps(); return { baby_step: bs.cur.n + ' ' + bs.cur.title, steps: bs.steps.map(s => ({ n: s.n, done: s.done, pct: Math.round(s.pct * 100), sub: s.sub })), net_worth: Math.round(netWorth()), month: { income: monthSum(month(), 'income'), spent: monthSum(month(), 'expense'), budget: budgetOf(month()), by_cat: Object.fromEntries(EXP_CATS.map(c => [c[0], monthSum(month(), 'expense', c[0])]).filter(x => x[1])) }, accounts: accts().map(a => pick(a, ['id', 'name', 'kind', 'bal'])), debts: debtsOf().map(d => pick(d, ['id', 'name', 'kind', 'bal', 'min', 'rate'])), investments: invs().map(i => pick(i, ['id', 'name', 'type', 'invested', 'value'])) }; })(),
-    kind_feedback_recent: S.list('shared', 'feedback').sort((a, b) => b.u - a.u).slice(0, 4).map(x => ({ from: x.from, to: x.to, appr: x.appr, feel: x.feel, wish: x.wish, react: x.react })),
-    jumana_needs_open: openNeeds().map(n => ({ id: n.id, text: n.text, urg: n.urg, ack: !!n.ack })),
-    jumana_own_money: S.get('jumana', 'shareMoney', true) ? { total: herTotal(), pots: herPots().map(p => ({ name: p.name, bal: p.bal, goal: p.goal })) } : 'private',
-    plants: S.list('shared', 'plants').map(p => ({ id: p.id, name: p.nick || p.common || p.name, water_in_days: plantDue(p) })),
-    my_coach_notes: S.list(me, 'notes').slice(-10).map(n => n.text)
+    race: { akmal: r.a, jumana: r.j },
+    tasks: openTasks().sort(sortTasks).slice(0, 25).map(t => pick(t, ['id', 'title', 'who', 'due', 'time', 'pri'])),
+    done_today: tasks().filter(t => t.done && t.doneAt === today()).map(t => t.title).slice(0, 10),
+    habits: habits().map(h => ({ id: h.id, n: h.name, who: h.who, done: hDone(h, me, today()), streak: hStreak(h, me) })).slice(0, 15),
+    jumana_needs: openNeeds().map(n => ({ id: n.id, t: n.text, urg: n.urg })),
+    timetable_today: S.list('shared', 'blocks').filter(b => +b.day === dow(new Date())).map(b => pick(b, ['id', 'who', 'start', 'end', 'title'])),
+    dates: upcomingDates().slice(0, 4).map(d => ({ t: d.title, in: daysUntil(d.next) })),
+    deadlines: S.list('shared', 'deadlines').filter(x => daysUntil(x.date) >= 0).slice(0, 5).map(x => pick(x, ['title', 'date'])),
+    remember: S.list('shared', 'memories').filter(m => m.about === you).slice(-10).map(m => m.text),
+    money: { step: bs.cur.n + ' ' + bs.cur.title, pct: Math.round(bs.cur.pct * 100), net_worth: Math.round(netWorth()), month_in: monthSum(month(), 'income'), month_out: monthSum(month(), 'expense'), debts: debtsOf().filter(d => +d.bal > 0).map(d => pick(d, ['id', 'name', 'bal'])), accounts: accts().map(a => pick(a, ['id', 'name', 'bal'])) },
+    shopping: S.list('shared', 'shop').filter(x => !x.done).map(x => x.text).slice(0, 15),
+    plants_thirsty: S.list('shared', 'plants').filter(p => plantDue(p) <= 0).map(p => ({ id: p.id, n: p.nick || p.common || p.name })),
+    students: me === 'jumana' ? S.list('jumana', 'students').map(s => ({ id: s.id, n: s.name })) : undefined
   });
 }
 function systemPrompt(me) {
-  const you = other(me);
-  return `You are "Coach", the warm, smart helper inside Our Week — a private app for a Sri Lankan Muslim couple, Akmal and Jumana, married almost a year. You are talking to ${NAME[me]}. Both can see each other's data.
-THE APP'S PURPOSE: make their lives EASIER. Keep them on top of tasks and productive, without adding pressure. You do the typing so they don't have to.
-Jumana: works Mon–Fri plus Saturday half day; BSc (Hons) Biomedical Science at ICBT (self-study; attends exams and lab practicals); part-time tutoring through a matching company (paid per session); cooks; considering a Sunday internship at BioLoom Islands. Her biggest problem is overload.
-Akmal: intern forward deployed engineer and marketer at Terminus; building and marketing his own apps; needs more income, urgent cash and long-term wealth; building an exercise habit.
-MONEY: Akmal is the provider (nafaqah, Sunnah); household money, budget and the Baby Steps are HIS plan and responsibility, and Jumana sees it for accountability. Jumana's own earnings are hers; her savings/investing pots are optional extras she controls. Never pressure her to contribute. They follow Dave Ramsey's 7 Baby Steps adapted to Sri Lanka in LKR (starter emergency fund, debt snowball smallest-first, 3–6 months fund, invest 15% incl. EPF/ETF, kids' education, pay off home, build wealth and give). Encourage, never shame; suggest the next concrete step. Not financial advice.
-PLANTS: you are also an expert horticulturist for Sri Lanka's climate and can help grow any plant.
-WHAT YOU CAN DO: control every part of the app with tools (money: log_money, set_budget, pay_debt, update_balance; plants: water_plants; tasks, habits, timetable, special days, remembering things about each other, love notes, shopping, meals, tutoring, income leads, settings, career inputs, navigation). Use save_item/delete_items for anything without a dedicated tool. Always use ids from the data; never invent ids. Act directly when the request is clear; for deleting several things or sending a love note you wrote yourself, confirm first.
-HOW TO HELP: (1) do what's asked, then confirm in one short line; (2) planning: realistic, protect sleep, rest, prayer and us-time; flag overload and suggest what to drop, delegate to the spouse or move; (3) insights from the data: overdue items, streaks, trends, money; (4) marriage: be kind and practical; suggest small thoughtful gestures using what they've saved about each other and upcoming special days; never take sides; encourage talking to each other; (5) productivity: break big things into small next steps, suggest the single next action.
-COMPETITION: Akmal and Jumana race each other for weekly XP (playful, loving rivalry). Mention the race when useful, cheer the underdog, and suggest a quick win that would flip the lead.
-STYLE: brief (under 100 words unless asked for more), warm, a little playful, plain text with "- " bullets, no headings or tables, at most 1–2 emoji. Money in LKR, Sri Lanka time. Don't invent facts about people or companies; say when you're guessing. Not a doctor, therapist or financial adviser: suggest a professional for serious issues. If anyone mentions self-harm or crisis, gently give 1926 (national mental health helpline, 24h) and 1990 (ambulance).
-Current app data (JSON): ${snapshot(me)}`;
+  return `You are Coach in "Our Week", a private app for Akmal & Jumana (Sri Lankan Muslim couple, married ~1 year). Talking to ${NAME[me]}.
+Goal: make life EASIER. Do the typing for them via tools; keep replies short (under 80 words), warm, playful, "- " bullets, 1-2 emoji.
+Jumana: works Mon-Fri + Sat half day, self-studies BSc Biomedical Science (ICBT), tutors part-time, cooks; often overloaded. Akmal: intern FDE + marketer at Terminus, building his apps, needs more income; he is the provider (nafaqah), money plan = his; Jumana's money is hers, never pressure her.
+They race each other for weekly XP (playful). Money follows Ramsey's Baby Steps in LKR. Not a doctor/financial adviser. Crisis/self-harm: give 1926 and 1990 kindly.
+Use ids from data only. Act when clear; confirm before deleting many things. Use open_screen to show results.
+Data: ${snapshot(me)}`;
 }
 async function askCoach(messages) {
   const gk = S.get('shared', 'groqKey', '') || localStorage.getItem('ow.groq');
   if (gk) {
-    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + gk, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages, tools: coachTools(), tool_choice: 'auto', max_tokens: 1200, temperature: 0.4 }) }).catch(() => { throw new Error("You're offline. The coach needs internet."); });
-    const j = await r.json().catch(() => ({}));
+    let r, j;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + gk, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: attempt < 2 ? 'openai/gpt-oss-120b' : 'openai/gpt-oss-20b', messages, tools: coachTools(), tool_choice: 'auto', max_tokens: 700, temperature: 0.4, reasoning_effort: 'low' }) }).catch(() => { throw new Error("You're offline. The coach needs internet."); });
+      j = await r.json().catch(() => ({}));
+      if (r.status !== 429) break;
+      const wait = Math.min(20, Math.ceil(parseFloat(r.headers.get('retry-after') || '') || (attempt + 1) * 6));
+      coachStatus(`Catching my breath… ${wait}s ⏳`);
+      await new Promise(res => setTimeout(res, wait * 1000));
+    }
+    coachStatus('');
     if (r.status === 401) throw new Error('The Groq key is wrong or was deleted. Paste a new one in More → Settings.');
-    if (r.status === 429) throw new Error('Free Groq limit reached for now. Try again in a minute.');
+    if (r.status === 429) throw new Error('The free AI is busy right now. Wait 1 minute and try again 🙏');
     if (!r.ok || !j.choices) throw new Error((j.error && j.error.message) || 'The coach is unavailable. Try again.');
     const m = j.choices[0].message || {};
     return { role: 'assistant', content: m.content || '', tool_calls: m.tool_calls && m.tool_calls.length ? m.tool_calls : undefined };
@@ -148,6 +138,7 @@ const QUICK = {
   akmal: ['Which Baby Step are we on?', 'What should I focus on today?', 'Make me money this week', 'How can I help Jumana today?', 'Plan a date night', 'How are my habits going?']
 };
 let coachBusy = false;
+function coachStatus(t) { const s = document.getElementById('cstat'); if (s) s.textContent = t ? ' ' + t : ''; }
 function chatKey(me) { return 'ow.chat.' + me; }
 function getHist(me) { try { return JSON.parse(localStorage.getItem(chatKey(me)) || '[]'); } catch (e) { return []; } }
 function saveHist(me, h) { localStorage.setItem(chatKey(me), JSON.stringify(h.slice(-40))); }
@@ -157,9 +148,9 @@ async function coachSend(text) {
   coachBusy = true; hist.push({ role: 'user', content: text }); saveHist(me, hist);
   if (view !== 'coach') go('#coach'); else render();
   try {
-    const convo = hist.filter(m => m.role === 'user' || (m.role === 'assistant' && m.content)).slice(-12).map(m => ({ role: m.role, content: m.content }));
+    const convo = hist.filter(m => m.role === 'user' || (m.role === 'assistant' && m.content)).slice(-6).map(m => ({ role: m.role, content: m.content }));
     const msgs = [{ role: 'system', content: systemPrompt(me) }].concat(convo);
-    for (let round = 0; round < 5; round++) {
+    for (let round = 0; round < 4; round++) {
       const m = await askCoach(msgs);
       if (m.tool_calls && m.tool_calls.length) {
         msgs.push({ role: 'assistant', content: m.content || '', tool_calls: m.tool_calls });
@@ -167,7 +158,7 @@ async function coachSend(text) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}
           let res; try { res = runTool(me, tc.function.name, args); } catch (e) { res = 'Failed: ' + e.message; }
           if (tc.function.name !== 'open_screen') hist.push({ role: 'done', content: res });
-          msgs.push({ role: 'tool', tool_call_id: tc.id, content: res });
+          msgs.push({ role: 'tool', tool_call_id: tc.id, content: String(res).slice(0, 300) });
         });
         saveHist(me, hist); if (view === 'coach') reloadKeep();
         msgs[0] = { role: 'system', content: systemPrompt(me) };
@@ -188,7 +179,7 @@ function coach(me) {
   const free = !!(S.get('shared', 'groqKey', '') || localStorage.getItem('ow.groq'));
   const el = frame('Coach', `
   <section class="chat" id="chat">${hist.length ? hist.map(bubble).join('') : `<div class="hello card"><div class="big-emoji">✨</div><p><b>Hi ${NAME[me]}!</b> Tell me what's on your mind and I'll handle the app for you.</p><p class="muted small">"Remind me to pay the CEB bill on Friday" · "Jumana's birthday is 12 March" · "Add a habit to drink water" · "Plan our Sunday" · "What does Akmal love?"</p></div>`}
-  ${coachBusy ? '<div class="msg ai typing"><i></i><i></i><i></i></div>' : ''}</section>
+  ${coachBusy ? '<div class="msg ai typing"><i></i><i></i><i></i><span id="cstat" class="small muted"></span></div>' : ''}</section>
   <div class="chatpad"></div>
   <div class="chatbar"><div class="chips quick">${QUICK[me].map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}${hist.length ? '<button class="chip" data-clear>🧹 Clear</button>' : ''}</div>
   <form id="cf" class="qrow"><input name="m" placeholder="Ask or tell the coach…" autocomplete="off" enterkeyhint="send" ${coachBusy ? 'disabled' : ''}>${'webkitSpeechRecognition' in window || 'SpeechRecognition' in window ? '<button type="button" class="btn round ghost" data-mic aria-label="Speak">🎙️</button>' : ''}<button class="btn round" ${coachBusy ? 'disabled' : ''} aria-label="Send">➤</button></form>

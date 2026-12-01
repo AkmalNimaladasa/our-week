@@ -55,12 +55,18 @@ function sfx(kind) {
     const c = ac(), t = c.currentTime, v = .14 * vol;
     const now = Date.now(); if (now - comboT > 4000) combo = 0; comboT = now;
     switch (kind) {
-      case 'tick': { // the "ding": each tap in a quick run climbs the scale
+      case 'tick': { // task done: sparkle "ka-ching" chord that climbs higher with every quick completion
         const n = SCALE[Math.min(combo, SCALE.length - 1)]; combo++;
-        tone(NOTE(n), t, .16, { type: 'sine', vol: v * 1.1 }); tone(NOTE(n + 12), t + .045, .22, { type: 'triangle', vol: v * .55 }); tone(NOTE(n + 19), t + .09, .18, { type: 'sine', vol: v * .3 });
-        if (combo === 5 || combo === 10) setTimeout(() => sfx('combo'), 160);
+        tone(NOTE(n), t, .12, { type: 'square', vol: v * .35 });
+        tone(NOTE(n + 4), t + .06, .14, { type: 'square', vol: v * .35 });
+        tone(NOTE(n + 7), t + .12, .16, { type: 'square', vol: v * .35 });
+        tone(NOTE(n + 12), t + .18, .5, { type: 'triangle', vol: v * .9 });
+        tone(NOTE(n + 19), t + .18, .45, { type: 'sine', vol: v * .45 });
+        noise(t + .18, .25, v * .25, 7000); // sparkle
+        for (let k = 0; k < 4; k++) tone(NOTE(n + 24 + k * 2), t + .26 + k * .05, .09, { type: 'sine', vol: v * .22 });
+        if (combo === 3 || combo === 5 || combo === 8 || combo === 12) setTimeout(() => sfx('combo'), 380);
         break; }
-      case 'combo': [84, 88, 91, 96].forEach((n, i) => tone(NOTE(n), t + i * .055, .2, { type: 'square', vol: v * .35 })); break;
+      case 'combo': [72, 76, 79, 84, 88, 91, 96].forEach((n, i) => { tone(NOTE(n), t + i * .05, .22, { type: 'square', vol: v * .3 }); tone(NOTE(n - 12), t + i * .05, .22, { type: 'triangle', vol: v * .3 }); }); tone(NOTE(96), t + .38, .8, { type: 'sine', vol: v * .6 }); noise(t + .35, .5, v * .35, 5000); break;
       case 'coin': tone(NOTE(88), t, .07, { type: 'square', vol: v * .5 }); tone(NOTE(95), t + .07, .32, { type: 'square', vol: v * .5 }); noise(t + .02, .12, v * .25, 6000); break;
       case 'cash': noise(t, .06, v * .5, 4000); tone(NOTE(91), t + .03, .09, { type: 'square', vol: v * .35 }); tone(NOTE(96), t + .1, .25, { type: 'triangle', vol: v * .6 }); noise(t + .12, .2, v * .3, 7000); break;
       case 'level': [72, 76, 79, 84].forEach((n, i) => { tone(NOTE(n), t + i * .11, .28, { type: 'triangle', vol: v }); tone(NOTE(n - 12), t + i * .11, .28, { type: 'sine', vol: v * .5 }); }); tone(NOTE(88), t + .48, .6, { type: 'sine', vol: v * .8 }); break;
@@ -77,6 +83,24 @@ function sfx(kind) {
   } catch (e) {}
 }
 // ---------- celebrations ----------
+function miniBurst(x, y) { // little firework where you tapped
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  x = x == null ? innerWidth / 2 : x; y = y == null ? innerHeight * .4 : y + 30;
+  const cols = ['#ffc800', '#58cc02', '#ce82ff', '#1cb0f6', '#ff6b9a'];
+  for (let i = 0; i < 14; i++) {
+    const p = document.createElement('i'); p.className = 'spark';
+    const a = i / 14 * Math.PI * 2, d = 40 + Math.random() * 40;
+    p.style.cssText = `left:${x}px;top:${y}px;background:${cols[i % cols.length]};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px`;
+    document.body.appendChild(p); setTimeout(() => p.remove(), 650);
+  }
+}
+const COMBO_WORDS = { 3: 'Triple! 🔥', 5: 'On fire! 🔥🔥', 8: 'Unstoppable! ⚡', 12: 'LEGENDARY 👑' };
+function comboBanner(n) {
+  const w = COMBO_WORDS[n] || (n > 3 ? `×${n} combo!` : ''); if (!w) return;
+  const d = document.createElement('div'); d.className = 'combo-ban'; d.textContent = w; document.body.appendChild(d);
+  if (COMBO_WORDS[n]) burst(30 + n * 4);
+  setTimeout(() => d.remove(), 1100);
+}
 function floatText(txt, x, y) {
   const f = document.createElement('div'); f.className = 'floatxp'; f.textContent = txt;
   f.style.left = (x == null ? innerWidth / 2 : x) + 'px'; f.style.top = (y == null ? innerHeight * .2 : y) + 'px';
@@ -124,7 +148,7 @@ function award(who, key, xp, h, why, opts = {}) {
   const before = LV(xpOf(who)), cBefore = LV(coupleXP(), 150);
   S.put(who, 'xp', { id: key, xp, h, why, date: today() });
   if (who === S.me && !opts.quiet) {
-    sfx(h >= 10 ? 'coin' : 'tick'); floatText(`+${xp} XP${h ? '  +' + h + ' 💗' : ''}${combo >= 3 ? '  ×' + combo + ' combo!' : ''}`, opts.x, opts.y);
+    sfx(h >= 10 ? 'coin' : 'tick'); if (!opts.noPop) { miniBurst(opts.x, opts.y); if (combo >= 3) comboBanner(combo); } floatText(`+${xp} XP${h ? '  +' + h + ' 💗' : ''}${combo >= 3 ? '  ×' + combo + ' combo!' : ''}`, opts.x, opts.y);
     setTimeout(() => checkOvertake(who), 700);
     const after = LV(xpOf(who)), cAfter = LV(coupleXP(), 150);
     if (cAfter > cBefore) setTimeout(() => levelUp(cAfter, true), 500);

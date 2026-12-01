@@ -20,6 +20,7 @@ function completeTask(id, me, ev) {
   S.put('shared', 'tasks', Object.assign(t, { done: true, doneBy: me, doneAt: today() }));
   const [x, h] = PRI_XP(t);
   award(me, 'task|' + id, x, h, 'Done: ' + t.title, ev ? { x: ev.clientX, y: ev.clientY - 30 } : {});
+  setTimeout(() => dayCompleteCheck(me), 450);
   if (t.repeat && t.due) addTask(Object.assign({}, t, { id: undefined, due: addDays(t.due, t.repeat === 'daily' ? 1 : t.repeat === 'weekly' ? 7 : 30) }));
   checkQuests(me);
 }
@@ -97,6 +98,7 @@ function toggleHabit(hid, me, ev) {
   const all = todaysHabits(me);
   if (all.length > 1 && all.every(x => hDone(x, me, today()))) setTimeout(() => { if (award(me, 'perfect|' + today(), 15, 3, 'All habits done', { quiet: true })) { burst(50); sfx('coin'); toast('Perfect habit day! +15 XP +3 💗'); } }, 350);
   checkQuests(me);
+  setTimeout(() => dayCompleteCheck(me), 450);
 }
 function habitRing(h, me, big) {
   const done = hDone(h, me, today()), st = hStreak(h, me);

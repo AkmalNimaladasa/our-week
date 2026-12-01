@@ -59,6 +59,17 @@ function her(me) {
   on(el, 'click', '[data-thank]', (e, b) => { const n = S.item('shared', 'needs', b.dataset.thank); S.put('shared', 'needs', Object.assign(n, { thanked: true })); S.put('shared', 'love', { from: me, to: other(me), text: `💜 Thank you for: ${n.text}`, date: today(), seen: false }); award(me, 'thank|' + n.id, 5, 2, 'Said thanks'); notifyPartner('💜 Jumana says thank you', n.text, '#her'); burst(30); sfx('love'); setTimeout(reloadKeep, 300); });
 }
 
+// ---------- day complete: everything on Today ticked ----------
+function dayCompleteCheck(me) {
+  const left = openTasks(t => (t.who === me || t.who === 'both') && (!t.due || daysUntil(t.due) <= 0)).length + todaysHabits(me).filter(h => !hDone(h, me, today())).length;
+  const did = tasks().filter(t => t.done && t.doneAt === today() && t.doneBy === me).length;
+  if (left === 0 && did >= 2 && award(me, 'dayclear|' + today(), 25, 5, 'Cleared the whole day', { quiet: true })) {
+    burst(140); sfx('fanfare'); setTimeout(() => sfx('chest'), 900);
+    modal(`<div class="chest">🏆</div><h2 class="display">Day cleared!</h2><p>Every single thing done. You're amazing. <b>+25 XP · +5 💗</b></p>`);
+    notifyPartner(`🏆 ${NAME[me]} cleared their whole day!`, 'Send a cheer 💗', '');
+  }
+}
+
 // ---------- TODAY: one simple screen ----------
 function todayView(me) {
   const you = other(me), d = today();

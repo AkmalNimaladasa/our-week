@@ -17,7 +17,7 @@ async function askCoachRaw(messages) {
   if (gk) {
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + gk, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages, max_tokens: 1400, temperature: 0.3 }) }).catch(() => { throw new Error("You're offline. The plant expert needs internet."); });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 429) throw new Error('Free AI limit reached for now. Try again in a minute.');
+    if (r.status === 429) { await new Promise(res => setTimeout(res, 8000)); return askCoachRaw(messages); }
     if (!r.ok || !j.choices) throw new Error((j.error && j.error.message) || 'The plant expert is unavailable. Try again.');
     return j.choices[0].message || {};
   }
