@@ -143,13 +143,22 @@ function heartsOf(who) {
   return earned - spent;
 }
 function coupleXP() { return xpOf('akmal') + xpOf('jumana'); }
+function hudPulse(gain) { // roll the hearts/level in the header without a re-render
+  const p = document.querySelector('.hud .pill.gold'), lv = document.querySelector('.lvl');
+  if (p) { p.classList.remove('pulse'); void p.offsetWidth; p.classList.add('pulse'); }
+  if (lv) { lv.classList.remove('pulse'); void lv.offsetWidth; lv.classList.add('pulse'); }
+}
 function award(who, key, xp, h, why, opts = {}) {
   if (S.item(who, 'xp', key)) return false;
   const before = LV(xpOf(who)), cBefore = LV(coupleXP(), 150);
   S.put(who, 'xp', { id: key, xp, h, why, date: today() });
+  if (who === S.me && !opts.quiet && !opts.noBonus) { // every 5th reward today = bonus chest (shown on Today as "next chest in N")
+    const n = S.list(who, 'xp').filter(x => x.date === today() && !/^bonus\|/.test(x.id)).length;
+    if (n > 0 && n % 5 === 0) setTimeout(() => { if (award(who, 'bonus|' + today() + '|' + n, 15, 4, 'Bonus chest', { quiet: true })) { sfx('chest'); burst(60); toastBig('🎁 Bonus chest! +15 XP +4 💗'); } }, 650);
+  }
   if (who === S.me && !opts.quiet) {
     sfx(h >= 10 ? 'coin' : 'tick'); if (!opts.noPop) { miniBurst(opts.x, opts.y); if (combo >= 3) comboBanner(combo); } floatText(`+${xp} XP${h ? '  +' + h + ' 💗' : ''}${combo >= 3 ? '  ×' + combo + ' combo!' : ''}`, opts.x, opts.y);
-    setTimeout(() => checkOvertake(who), 700);
+    setTimeout(() => checkOvertake(who), 700); hudPulse(xp);
     const after = LV(xpOf(who)), cAfter = LV(coupleXP(), 150);
     if (cAfter > cBefore) setTimeout(() => levelUp(cAfter, true), 500);
     else if (after > before) setTimeout(() => levelUp(after, false), 500);

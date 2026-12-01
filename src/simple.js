@@ -89,6 +89,7 @@ function todayView(me) {
   <section class="hero big-hero today-hero"><div class="ring-big">${ring(doneAll, total || 1, 'Today')}<b>${pct}%</b></div>
   <div><div class="display h-title">${total === 0 ? 'Nothing planned 😌' : doneAll === total ? 'All done! 🎉' : `${total - doneAll} left today`}</div>
   <div class="muted small">${doneAll ? `✓ ${doneAll} done · ` : ''}+${todayXP(me)} XP today</div></div></section>
+  ${(() => { const n = S.list(me, 'xp').filter(x => x.date === today() && !/^bonus\|/.test(x.id)).length, left = 5 - (n % 5); return `<div class="chestbar"><span>🎁</span><div class="cbar">${[0, 1, 2, 3, 4].map(i => `<i class="${i < n % 5 ? 'on' : ''}"></i>`).join('')}</div><small>${left === 5 && n ? 'Chest opened! Next in 5' : `Bonus chest in ${left}`}</small><span class="flame">🔥 ${myStreak(me)}</span></div>`; })()}
   <div class="mini-race"><span class="${r.lead === 'akmal' ? 'lead' : ''}">${avatar('akmal', 24)} ${r.a}</span><div class="tug sm"><i class="ta" style="width:${r.pctA}%"></i><i class="tj" style="width:${100 - r.pctA}%"></i></div><span class="${r.lead === 'jumana' ? 'lead' : ''}">${r.j} ${avatar('jumana', 24)}</span></div>
   <p class="center small race-msg">${!r.lead ? 'Tied this week 🤝' : r.lead === me ? `👑 You lead by ${r.gap}` : `${r.gap} XP to catch ${NAME[you]} 🏃`}</p>
   <section class="card list-card"><ul class="tasks">

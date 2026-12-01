@@ -361,3 +361,19 @@ input,select,textarea{border:3px solid var(--line);background:var(--in);color:va
 .be{font-size:22px;flex:none}.bt{display:flex;flex-direction:column;min-width:0}.bt b{font-size:14px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bt small{font-size:12px;opacity:.85}
 .both-row{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
 .free{border:3px dashed var(--line);border-radius:16px;padding:14px;text-align:center;color:var(--mut);font-weight:600}
+
+/* v7 week polish + game feel */
+.wq{padding:12px 14px}.wq .quests{margin-top:8px}.wq .quest small{font-size:11px}
+.daypick a{gap:2px}.daypick a b{font-size:13px}.daypick a i{width:6px;height:6px;border-radius:50%;background:transparent}.daypick a i.dot{background:var(--gold)}
+.daypick a.on i.dot{background:#fff}
+.blk.live{outline:3px solid var(--gold);animation:glow 2s infinite}
+.free{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;background:none;color:var(--mut);cursor:pointer}
+.free small{font-size:11px;opacity:.8}
+.both-row .blk{background:linear-gradient(160deg,#e0457b,#7b2fc4)}
+.pill.pulse,.lvl.pulse{animation:hudpop .5s cubic-bezier(.2,.9,.3,1.6)}
+@keyframes hudpop{40%{transform:scale(1.25)}}
+.chestbar{display:flex;align-items:center;gap:8px;margin:4px 2px 10px;font-weight:700}
+.chestbar>span:first-child{font-size:22px}.chestbar small{color:var(--mut);font-size:12.5px;white-space:nowrap}
+.cbar{display:flex;gap:4px;flex:1}.cbar i{flex:1;height:10px;border-radius:6px;background:#3a3270;border:2px solid #0d0a2b}.cbar i.on{background:linear-gradient(90deg,var(--gold),#ff9600)}
+.light .cbar i{background:var(--line);border-color:var(--line)}
+.flame{background:var(--card);border:3px solid var(--line);border-radius:999px;padding:2px 10px;font-size:14px;white-space:nowrap}
