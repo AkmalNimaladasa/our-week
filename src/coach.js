@@ -229,4 +229,16 @@ function start() { seed(); render(); setTimeout(() => { if (S.me) checkWeekResul
 addEventListener('hashchange', render);
 theme();
 if (S.me) { start(); S.pull().then(() => { seed(); }); } else login();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+// auto-update: when the app comes back to the screen, check for a newer version and reload into it
+const MY_V = ((document.querySelector('script[src*="app.js"]') || {}).src || '').split('v=')[1] || '';
+async function checkUpdate() {
+  try {
+    const h = await (await fetch('index.html?x=' + Date.now(), { cache: 'no-store' })).text();
+    const v = (h.match(/app\.js\?v=(\w+)/) || [])[1];
+    const a = document.activeElement;
+    if (v && MY_V && v !== MY_V && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) && !$('#modal') && !coachBusy) location.reload();
+  } catch (e) {}
+}
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+setInterval(checkUpdate, 5 * 60 * 1000);
