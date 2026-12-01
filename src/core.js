@@ -172,10 +172,11 @@ function plantSVG(l, size = 120) {
 const avatar = (who, sz = 34) => `<span class="av av-${who}" style="width:${sz}px;height:${sz}px;font-size:${sz * .45}px">${who === 'akmal' ? 'A' : 'J'}</span>`;
 
 // ---------- layout ----------
-const TABS = [['home', '🏠', 'Home'], ['plan', '✅', 'Tasks'], ['habits', '🔥', 'Habits'], ['money', '💰', 'Money'], ['us', '💞', 'Us'], ['coach', '✨', 'Coach']];
+const TABS = [['home', '☀️', 'Today'], ['plan', '✅', 'Tasks'], ['her', '💝', 'Jumana'], ['money', '💰', 'Money'], ['more', '☰', 'More']];
 function nav() {
-  const cur = { feedback: 'us', week: 'plan', more: 'home', shop: 'home', tutor: 'home', career: 'home', income: 'money', settings: 'home', plants: 'more' }[view] || view;
-  return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}</span><span>${l}</span></a>`).join('') + '</nav>';
+  const cur = { week: 'plan', habits: 'more', us: 'more', feedback: 'more', shop: 'more', tutor: 'more', career: 'more', income: 'more', settings: 'more', plants: 'more' }[view] || view;
+  const badge = S.me === 'akmal' ? openNeeds().length : 0;
+  return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}${h === 'her' && badge ? `<em class="nbadge">${badge}</em>` : ''}</span><span>${l}</span></a>`).join('') + '</nav>' + (view === 'coach' ? '' : '<a href="#coach" class="fab" aria-label="Ask the coach">✨</a>');
 }
 function syncLine() {
   if (S.error) return `<span class="warn">${esc(S.error)}</span>`;
@@ -186,7 +187,7 @@ function hud(me) {
   const x = xpOf(me), l = LV(x), p = Math.round((x - lvFloor(l)) / (lvFloor(l + 1) - lvFloor(l)) * 100);
   return `<a href="#more" class="lvl"><b>Lv ${l}</b><span class="bar"><i style="width:${p}%"></i></span></a><a href="#us?t=rewards" class="pill gold" title="Your hearts">💗 ${heartsOf(me)}</a><a href="#more" class="pill" aria-label="More">☰</a>`;
 }
-const BACK = { tutor: '#more', career: '#more', income: '#more', shop: '#more', settings: '#more', plants: '#more' };
+const BACK = { tutor: '#more', career: '#more', income: '#more', shop: '#more', settings: '#more', plants: '#more', habits: '#more', us: '#more', feedback: '#more', week: '#plan', coach: '#home' };
 function frame(title, body, me, opts = {}) {
   opts.back = opts.back || BACK[view];
   const fresh = document.createElement('div'); fresh.id = 'app';

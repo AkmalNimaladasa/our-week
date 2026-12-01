@@ -12,6 +12,7 @@ function bucket(t) {
 const BUCKETS = ['Overdue', 'Today', 'Tomorrow', 'This week', 'Later', 'Someday'];
 function sortTasks(a, b) { return (a.due || '9999').localeCompare(b.due || '9999') || (b.pri ? 1 : 0) - (a.pri ? 1 : 0) || (a.time || '99').localeCompare(b.time || '99') || a.u - b.u; }
 function addTask(t) {
+  if (t.who && S.me && t.who !== S.me) notifyPartner(`📝 New task from ${NAME[S.me]}`, t.title + (t.due === today() ? ' (today)' : ''), '#plan');
   return S.put('shared', 'tasks', { title: t.title, who: t.who || S.me, due: t.due || '', time: t.time || '', pri: !!t.pri, repeat: t.repeat || '', notes: t.notes || '', done: false, by: S.me });
 }
 function completeTask(id, me, ev) {
@@ -203,7 +204,7 @@ function home(me) {
   `, me);
   bindTasks(el, me); quickAdd(el, me, today());
   on(el, 'click', '[data-hab]', (e, b) => { if (b.dataset.busy) return; b.dataset.busy = '1'; b.classList.add('pop'); toggleHabit(b.dataset.hab, me, e); setTimeout(reloadKeep, 260); });
-  on(el, 'click', '[data-cheer]', () => { S.put('shared', 'love', { from: me, to: you, text: pickDay(['You\'re doing amazing today 💗', 'Proud of you! 🌸', 'Sending you a big hug 🤗', 'Keep going, my love ✨', 'You make every day better 💕'], me + Date.now()), date: today(), seen: false }); award(me, 'cheer|' + today(), 3, 1, 'Cheered ' + NAME[you]); burst(25); toast('Cheer sent to ' + NAME[you] + ' 💗'); });
+  on(el, 'click', '[data-cheer]', () => { S.put('shared', 'love', { from: me, to: you, text: pickDay(['You\'re doing amazing today 💗', 'Proud of you! 🌸', 'Sending you a big hug 🤗', 'Keep going, my love ✨', 'You make every day better 💕'], me + Date.now()), date: today(), seen: false }); award(me, 'cheer|' + today(), 3, 1, 'Cheered ' + NAME[you]); burst(25); toast('Cheer sent to ' + NAME[you] + ' 💗'); notifyPartner(`💗 ${NAME[me]} is cheering you on`, 'Keep going!'); });
   on(el, 'click', '[data-tease]', () => { const r = race(); const msg = r.lead === me ? pickDay([`👑 Still winning. Just saying.`, `Catch me if you can 😏`, `${r.gap} XP lead. Your move 💅`], 'tz' + Date.now()) : pickDay([`I'm coming for that crown 👀`, `Enjoy the lead while it lasts 😏`, `Watch me tick off everything today 💪`], 'tz' + Date.now()); S.put('shared', 'love', { from: me, to: you, text: msg, date: today(), seen: false }); sfx('pop'); toast('Tease sent 😏'); });
   on(el, 'click', '[data-seen]', () => {
     sfx('love'); burst(40);
@@ -321,7 +322,7 @@ function us(me) {
   const af = $('#af', el); if (af) af.onsubmit = e => { e.preventDefault(); S.put('shared', 'answers', { id: today() + '|' + me, who: me, date: today(), text: formData(e.target).a }); award(me, 'ans|' + today(), 10, 3, 'Answered the daily question'); checkQuests(me); sfx('love'); reloadKeep(); };
   let score = 0; on(el, 'click', '#sc [data-s]', (e, b) => { score = +b.dataset.s; $$('#sc .chip', el).forEach(x => x.classList.toggle('on', +x.dataset.s <= score)); });
   const ck = $('#ck', el); if (ck) ck.onsubmit = e => { e.preventDefault(); if (!score) return toast('Pick some hearts first'); const f = formData(e.target); S.put('shared', 'checkin', { id: weekKey() + '|' + me, who: me, score, thanks: f.thanks, more: f.more, date: today() }); award(me, 'ck|' + weekKey(), 20, 5, 'Weekly check-in'); burst(40); reloadKeep(); };
-  const nf = $('#nf', el); if (nf) { nf.onsubmit = e => { e.preventDefault(); S.put('shared', 'love', { from: me, to: you, text: formData(e.target).text, date: today(), seen: false }); award(me, 'note|' + today(), 5, 2, 'Love note'); checkQuests(me); sfx('love'); burst(30); toast('Sent to ' + NAME[you] + ' 💌'); reloadKeep(); }; on(nf, 'click', '[data-fill]', (e, b) => { $('textarea', nf).value = b.dataset.fill; }); }
+  const nf = $('#nf', el); if (nf) { nf.onsubmit = e => { e.preventDefault(); S.put('shared', 'love', { from: me, to: you, text: formData(e.target).text, date: today(), seen: false }); notifyPartner(`💌 Love note from ${NAME[me]}`, formData(e.target).text.slice(0, 120)); award(me, 'note|' + today(), 5, 2, 'Love note'); checkQuests(me); sfx('love'); burst(30); toast('Sent to ' + NAME[you] + ' 💌'); reloadKeep(); }; on(nf, 'click', '[data-fill]', (e, b) => { $('textarea', nf).value = b.dataset.fill; }); }
   const mf = $('#mf', el); if (mf) mf.onsubmit = e => { e.preventDefault(); const f = formData(e.target); const m = S.put('shared', 'memories', { about: you, by: me, cat: f.cat, text: f.text }); award(me, 'mem|' + m.id, 5, 1, 'Remembered something'); reloadKeep(); };
   on(el, 'click', '[data-mdel]', (e, b) => { S.del('shared', 'memories', b.dataset.mdel); reloadKeep(); });
   on(el, 'click', '[data-reveal]', () => {
@@ -336,7 +337,7 @@ function us(me) {
     const c = window.__coupons[+b.dataset.redeem]; if (heartsOf(me) < c.c) return toast(`You need ${c.c - heartsOf(me)} more 💗`);
     S.put('shared', 'redeems', { by: me, name: c.n, emoji: c.e, cost: c.c, date: today(), done: false });
     S.put('shared', 'love', { from: me, to: you, text: `🎟️ I redeemed a love coupon: ${c.e} ${c.n}`, date: today(), seen: false });
-    burst(60); sfx('chest'); toast('Redeemed! ' + NAME[you] + ' will see it 💞'); reloadKeep();
+    burst(60); sfx('chest'); toast('Redeemed! ' + NAME[you] + ' will see it 💞'); notifyPartner(`🎟️ ${NAME[me]} redeemed a love coupon`, c.e + ' ' + c.n); reloadKeep();
   });
   on(el, 'click', '[data-fulfil]', (e, b) => { const r = S.item('shared', 'redeems', b.dataset.fulfil); S.put('shared', 'redeems', Object.assign(r, { done: true, doneAt: today() })); award(me, 'ful|' + r.id, 15, 3, 'Made a coupon happen'); burst(40); reloadKeep(); });
   const cf2 = $('#cf2', el); if (cf2) cf2.onsubmit = e => { e.preventDefault(); const f = formData(e.target); S.put('shared', 'coupons', { emoji: f.emoji || '🎟️', name: f.name, cost: Math.max(5, +f.cost || 50) }); reloadKeep(); };
@@ -364,6 +365,7 @@ function settings(me) {
   const el = frame('Settings', `
   <section><p>Logged in as <b>${NAME[me]}</b> (${esc(S.email)})</p><p class="muted small">${syncLine() || (S.syncedAt ? 'Synced ' + new Date(S.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')}</p>
   <button class="btn ghost" data-sync>Sync now</button> <button class="btn ghost" data-export>Download a backup</button></section>
+  ${pushSettingsHTML()}
   <section><h2>✨ Free AI coach (Groq)</h2><p class="muted small">${key ? '✓ A free Groq key is saved for both of you. The coach is free.' : 'Paste a free key from console.groq.com → API Keys. It is shared privately with ' + NAME[other(me)] + ' so the coach is free for both of you.'}</p>
   <form id="gk" class="qrow"><input name="k" type="password" autocomplete="off" placeholder="${key ? 'Replace key (gsk_…)' : 'gsk_…'}" required><button class="btn sm">Save</button></form>${key ? '<p class="small"><a href="#settings" data-gkdel>Remove key</a></p>' : ''}</section>
   <section><h2>Theme</h2><div class="seg">${[['game', '🎮 Game (dark)'], ['light', '☀️ Light']].map(([t, l]) => `<button data-theme="${t}" class="${(localStorage.getItem('ow.theme') || 'game') === t ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -372,6 +374,7 @@ function settings(me) {
   <label class="chk"><input type="checkbox" id="hap" ${localStorage.getItem('ow.haptic') === '0' ? '' : 'checked'}> Vibration</label>
   <div class="chips wrap">${['tick', 'coin', 'cash', 'level', 'chest', 'fanfare', 'boom', 'love', 'water'].map(k => `<button class="chip" data-try="${k}">▶ ${k}</button>`).join('')}</div></section>
   <section><button class="btn ghost" data-out>Log out</button></section>`, me, { back: '#more' });
+  bindPushSettings(el);
   on(el, 'click', '[data-sync]', async () => { await S.flush(); await S.pull(); reload(); });
   on(el, 'click', '[data-export]', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([S.exportAll()], { type: 'application/json' })); a.download = 'our-week-backup-' + today() + '.json'; a.click(); });
   on(el, 'click', '[data-theme]', (e, t) => { localStorage.setItem('ow.theme', t.dataset.theme); theme(); reload(); });

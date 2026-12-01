@@ -302,3 +302,40 @@ input,select,textarea{border:3px solid var(--line);background:var(--in);color:va
 .rbg{stroke:#3a3270}.light .rbg{stroke:var(--line)}
 .sync .warn{color:#ffb4b4!important}.light .sync .warn{color:var(--bad)!important}
 .couple .ci .muted.small{white-space:normal}
+/* ===== v5 SIMPLE (ShukrQuest-style: big, friendly, few choices) ===== */
+.big-hero{display:flex;gap:16px;align-items:center;padding:18px;border-radius:24px;margin:8px 0 10px}
+.hero-em{font-size:52px;filter:drop-shadow(0 4px 0 #0004)}
+.h-title{font-size:23px;font-weight:700;line-height:1.15}
+.ring-big{position:relative;width:86px;height:86px;flex:none}.ring-big .ring{width:86px;height:86px}.ring-big b{position:absolute;inset:0;display:grid;place-items:center;font-size:21px}
+.ring-big .rfg{stroke:var(--gold);stroke-width:6}.ring-big .rbg{stroke:#ffffff30;stroke-width:6}
+.mini-race{display:flex;align-items:center;gap:8px;font-weight:700;padding:0 4px}.mini-race>span{display:flex;align-items:center;gap:5px;flex:none}.mini-race .lead{color:var(--gold)}
+.tug.sm{flex:1;height:12px;border-width:2px}
+.race-msg{margin:4px 0 8px;color:var(--mut)}
+.list-card{padding:6px 14px 12px}
+.task{padding:13px 2px}.tt{font-size:17px}
+.tick{width:36px;height:36px;font-size:18px}
+.task.pop{animation:pop .28s}
+.banner{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:3px solid var(--line);border-radius:18px;padding:13px 14px;margin:8px 0;color:#fff;font-size:15.5px;box-shadow:0 5px 0 #0d0a2b88;cursor:pointer}
+.banner b{flex:1;min-width:0}.banner span{background:#0004;border-radius:999px;padding:3px 10px;font-weight:700;font-size:13px}
+.banner.love{background:linear-gradient(135deg,#e0457b,#7b2fc4);animation:wiggle 2.5s infinite}
+.banner.need-b{background:linear-gradient(135deg,#ff6b9a,#ff9600);animation:wiggle 2.5s infinite}
+.banner.date-b{background:linear-gradient(135deg,#2b6cff,#7b2fc4)}
+.banner.push-b{background:linear-gradient(135deg,#16a37f,#1cb0f6)}
+.need-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
+.need-tile{background:var(--card);border:3px solid var(--line);border-radius:20px;padding:14px 6px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 5px 0 #0d0a2b88;transition:transform .08s}
+.need-tile:active{transform:translateY(4px);box-shadow:0 1px 0 #0d0a2b88}
+.need-tile span{font-size:32px}.need-tile b{font-size:13px;line-height:1.15;text-align:center}
+.needs{display:flex;flex-direction:column;gap:10px}
+.need{display:flex;align-items:center;gap:10px;background:var(--card);border:3px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 5px 0 #0d0a2b88}
+.need.now{border-color:#ff4b4b}.need.done{opacity:.75}
+.ne{font-size:28px}.nb2{flex:1;min-width:0;display:flex;flex-direction:column}.nb2 b{font-size:16px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.tile{background:linear-gradient(160deg,var(--c),#3b2a9a);border:3px solid var(--line);border-radius:22px;padding:18px 12px;color:#fff;display:flex;flex-direction:column;gap:6px;box-shadow:0 6px 0 #0d0a2b;min-height:108px;transition:transform .08s}
+.tile:active{transform:translateY(4px);box-shadow:0 2px 0 #0d0a2b}
+.tile span{font-size:36px;filter:drop-shadow(0 3px 0 #0004)}.tile b{font-size:17px}
+.trophy-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}.trophy-row>div{display:flex;flex-direction:column;align-items:center;gap:2px}.trophy-row b{font-size:24px;color:var(--gold)}
+.fab{position:fixed;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:var(--grad);border:3px solid var(--line);box-shadow:0 5px 0 var(--btnsh);z-index:7;animation:float 3s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-5px)}}
+.ti{position:relative}.nbadge{position:absolute;top:-6px;right:-12px;background:#ff4b4b;color:#fff;font-style:normal;font-size:11px;font-weight:700;border-radius:999px;padding:0 6px;border:2px solid var(--card)}
+.tabs a{font-size:12px}.tabs .ti{font-size:24px}
+@media (min-width:700px){.fab{right:calc(50% - 340px)}}

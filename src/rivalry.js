@@ -42,7 +42,7 @@ function raceCard(me) {
 function checkOvertake(me) {
   const r = race(), key = 'ow.lead.' + weekStart();
   const prev = localStorage.getItem(key);
-  if (r.lead && prev && prev !== r.lead && r.lead === me) { burst(80); sfx('fanfare'); toastBig(`👑 You overtook ${NAME[other(me)]}!`); }
+  if (r.lead && prev && prev !== r.lead && r.lead === me) { burst(80); sfx('fanfare'); toastBig(`👑 You overtook ${NAME[other(me)]}!`); notifyPartner(`👀 ${NAME[me]} just overtook you!`, `${r.gap} XP behind this week. One task flips it back 😏`); }
   if (r.lead) localStorage.setItem(key, r.lead);
 }
 function toastBig(t) { const d = document.createElement('div'); d.className = 'bigtoast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }

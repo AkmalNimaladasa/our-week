@@ -43,6 +43,7 @@ function coachTools() {
     T('pay_debt', 'Record a payment on a debt (debt snowball).', { debt_id: str(''), amount: num('') }, ['debt_id', 'amount']),
     T('update_balance', 'Set an account balance or investment value.', { kind: { type: 'string', enum: ['account', 'investment'] }, id: str(''), value: num('') }, ['kind', 'id', 'value']),
     T('water_plants', 'Log watering/care for plants.', { ids: arr({ type: 'string' }), kind: { type: 'string', enum: ['water', 'feed', 'prune', 'repot', 'new', 'flower'] } }, ['ids']),
+    T('add_need', 'Jumana asks Akmal for something (sends him a notification).', { text: str(''), emoji: str(''), urg: { type: 'string', enum: ['now', 'today', 'week'] } }, ['text']),
     T('open_screen', 'Navigate the app to a screen so the user sees the result.', { screen: { type: 'string', enum: ['home', 'plan', 'week', 'habits', 'us', 'us?t=notes', 'us?t=know', 'us?t=dates', 'us?t=rewards', 'shop', 'tutor', 'career', 'income', 'settings', 'money', 'money?t=month', 'money?t=worth', 'plants', 'feedback'] } }, ['screen'])
   ];
 }
@@ -74,6 +75,7 @@ function runTool(me, name, a) {
     case 'pay_debt': return payDebt(me, a.debt_id, a.amount);
     case 'update_balance': { const c = a.kind === 'investment' ? 'invest' : 'accounts'; const x = S.item(M, c, a.id); if (!x) return 'Not found'; if (c === 'invest') S.put(M, c, Object.assign(x, { value: +a.value, upd: today(), hist: (x.hist || []).concat([[today(), +a.value]]).slice(-24) })); else S.put(M, c, Object.assign(x, { bal: +a.value, upd: today() })); return 'Updated ' + x.name; }
     case 'water_plants': { (a.ids || []).forEach(id => careAct(me, id, a.kind || 'water')); return `Logged ${a.kind || 'water'} for ${(a.ids || []).length} plant(s)`; }
+    case 'add_need': addNeed(a.text, a.emoji, a.urg); return 'Asked Akmal: ' + a.text;
     case 'open_screen': pendingNav = '#' + a.screen; return 'Opening ' + a.screen;
   }
   return 'Unknown action';
@@ -105,6 +107,8 @@ function snapshot(me) {
     career_bioloom_answers: S.get('jumana', 'career2', {}),
     money: (() => { const bs = babySteps(); return { baby_step: bs.cur.n + ' ' + bs.cur.title, steps: bs.steps.map(s => ({ n: s.n, done: s.done, pct: Math.round(s.pct * 100), sub: s.sub })), net_worth: Math.round(netWorth()), month: { income: monthSum(month(), 'income'), spent: monthSum(month(), 'expense'), budget: budgetOf(month()), by_cat: Object.fromEntries(EXP_CATS.map(c => [c[0], monthSum(month(), 'expense', c[0])]).filter(x => x[1])) }, accounts: accts().map(a => pick(a, ['id', 'name', 'kind', 'bal'])), debts: debtsOf().map(d => pick(d, ['id', 'name', 'kind', 'bal', 'min', 'rate'])), investments: invs().map(i => pick(i, ['id', 'name', 'type', 'invested', 'value'])) }; })(),
     kind_feedback_recent: S.list('shared', 'feedback').sort((a, b) => b.u - a.u).slice(0, 4).map(x => ({ from: x.from, to: x.to, appr: x.appr, feel: x.feel, wish: x.wish, react: x.react })),
+    jumana_needs_open: openNeeds().map(n => ({ id: n.id, text: n.text, urg: n.urg, ack: !!n.ack })),
+    jumana_own_money: S.get('jumana', 'shareMoney', true) ? { total: herTotal(), pots: herPots().map(p => ({ name: p.name, bal: p.bal, goal: p.goal })) } : 'private',
     plants: S.list('shared', 'plants').map(p => ({ id: p.id, name: p.nick || p.common || p.name, water_in_days: plantDue(p) })),
     my_coach_notes: S.list(me, 'notes').slice(-10).map(n => n.text)
   });
@@ -115,7 +119,7 @@ function systemPrompt(me) {
 THE APP'S PURPOSE: make their lives EASIER. Keep them on top of tasks and productive, without adding pressure. You do the typing so they don't have to.
 Jumana: works Mon–Fri plus Saturday half day; BSc (Hons) Biomedical Science at ICBT (self-study; attends exams and lab practicals); part-time tutoring through a matching company (paid per session); cooks; considering a Sunday internship at BioLoom Islands. Her biggest problem is overload.
 Akmal: intern forward deployed engineer and marketer at Terminus; building and marketing his own apps; needs more income, urgent cash and long-term wealth; building an exercise habit.
-MONEY: they follow Dave Ramsey's 7 Baby Steps adapted to Sri Lanka in LKR (starter emergency fund, debt snowball smallest-first, 3–6 months fund, invest 15% incl. EPF/ETF, kids' education, pay off home, build wealth and give). Encourage, never shame; suggest the next concrete step. Not financial advice.
+MONEY: Akmal is the provider (nafaqah, Sunnah); household money, budget and the Baby Steps are HIS plan and responsibility, and Jumana sees it for accountability. Jumana's own earnings are hers; her savings/investing pots are optional extras she controls. Never pressure her to contribute. They follow Dave Ramsey's 7 Baby Steps adapted to Sri Lanka in LKR (starter emergency fund, debt snowball smallest-first, 3–6 months fund, invest 15% incl. EPF/ETF, kids' education, pay off home, build wealth and give). Encourage, never shame; suggest the next concrete step. Not financial advice.
 PLANTS: you are also an expert horticulturist for Sri Lanka's climate and can help grow any plant.
 WHAT YOU CAN DO: control every part of the app with tools (money: log_money, set_budget, pay_debt, update_balance; plants: water_plants; tasks, habits, timetable, special days, remembering things about each other, love notes, shopping, meals, tutoring, income leads, settings, career inputs, navigation). Use save_item/delete_items for anything without a dedicated tool. Always use ids from the data; never invent ids. Act directly when the request is clear; for deleting several things or sending a love note you wrote yourself, confirm first.
 HOW TO HELP: (1) do what's asked, then confirm in one short line; (2) planning: realistic, protect sleep, rest, prayer and us-time; flag overload and suggest what to drop, delegate to the spouse or move; (3) insights from the data: overdue items, streaks, trends, money; (4) marriage: be kind and practical; suggest small thoughtful gestures using what they've saved about each other and upcoming special days; never take sides; encourage talking to each other; (5) productivity: break big things into small next steps, suggest the single next action.
@@ -200,7 +204,7 @@ function coach(me) {
 }
 
 // ---------- router ----------
-const ROUTES = { feedback: feedbackView, home, plan, week, habits: habitsView, us, coach, more, shop, tutor, career, income, settings, money, plants: plantsView };
+const ROUTES = { her, feedback: feedbackView, dash: home, plan, week, habits: habitsView, us, coach, oldmore: more, shop, tutor, career, income, settings, money, plants: plantsView, more: moreView, home: todayView };
 function render() {
   const me = S.me;
   if (!me) return login();

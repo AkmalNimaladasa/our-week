@@ -1,4 +1,4 @@
-/* Our Week (built 1796119769). Edit src/*.js, then run sh build.sh */
+/* Our Week (built 1796120365). Edit src/*.js, then run sh build.sh */
 (() => {
 /* Our Week v2 — core: helpers, game engine, celebrations, layout. Concatenated by build.sh into js/app.js. */
 'use strict';
@@ -174,10 +174,11 @@ function plantSVG(l, size = 120) {
 const avatar = (who, sz = 34) => `<span class="av av-${who}" style="width:${sz}px;height:${sz}px;font-size:${sz * .45}px">${who === 'akmal' ? 'A' : 'J'}</span>`;
 
 // ---------- layout ----------
-const TABS = [['home', '🏠', 'Home'], ['plan', '✅', 'Tasks'], ['habits', '🔥', 'Habits'], ['money', '💰', 'Money'], ['us', '💞', 'Us'], ['coach', '✨', 'Coach']];
+const TABS = [['home', '☀️', 'Today'], ['plan', '✅', 'Tasks'], ['her', '💝', 'Jumana'], ['money', '💰', 'Money'], ['more', '☰', 'More']];
 function nav() {
-  const cur = { feedback: 'us', week: 'plan', more: 'home', shop: 'home', tutor: 'home', career: 'home', income: 'money', settings: 'home', plants: 'more' }[view] || view;
-  return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}</span><span>${l}</span></a>`).join('') + '</nav>';
+  const cur = { week: 'plan', habits: 'more', us: 'more', feedback: 'more', shop: 'more', tutor: 'more', career: 'more', income: 'more', settings: 'more', plants: 'more' }[view] || view;
+  const badge = S.me === 'akmal' ? openNeeds().length : 0;
+  return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}${h === 'her' && badge ? `<em class="nbadge">${badge}</em>` : ''}</span><span>${l}</span></a>`).join('') + '</nav>' + (view === 'coach' ? '' : '<a href="#coach" class="fab" aria-label="Ask the coach">✨</a>');
 }
 function syncLine() {
   if (S.error) return `<span class="warn">${esc(S.error)}</span>`;
@@ -188,7 +189,7 @@ function hud(me) {
   const x = xpOf(me), l = LV(x), p = Math.round((x - lvFloor(l)) / (lvFloor(l + 1) - lvFloor(l)) * 100);
   return `<a href="#more" class="lvl"><b>Lv ${l}</b><span class="bar"><i style="width:${p}%"></i></span></a><a href="#us?t=rewards" class="pill gold" title="Your hearts">💗 ${heartsOf(me)}</a><a href="#more" class="pill" aria-label="More">☰</a>`;
 }
-const BACK = { tutor: '#more', career: '#more', income: '#more', shop: '#more', settings: '#more', plants: '#more' };
+const BACK = { tutor: '#more', career: '#more', income: '#more', shop: '#more', settings: '#more', plants: '#more', habits: '#more', us: '#more', feedback: '#more', week: '#plan', coach: '#home' };
 function frame(title, body, me, opts = {}) {
   opts.back = opts.back || BACK[view];
   const fresh = document.createElement('div'); fresh.id = 'app';
@@ -284,7 +285,7 @@ function raceCard(me) {
 function checkOvertake(me) {
   const r = race(), key = 'ow.lead.' + weekStart();
   const prev = localStorage.getItem(key);
-  if (r.lead && prev && prev !== r.lead && r.lead === me) { burst(80); sfx('fanfare'); toastBig(`👑 You overtook ${NAME[other(me)]}!`); }
+  if (r.lead && prev && prev !== r.lead && r.lead === me) { burst(80); sfx('fanfare'); toastBig(`👑 You overtook ${NAME[other(me)]}!`); notifyPartner(`👀 ${NAME[me]} just overtook you!`, `${r.gap} XP behind this week. One task flips it back 😏`); }
   if (r.lead) localStorage.setItem(key, r.lead);
 }
 function toastBig(t) { const d = document.createElement('div'); d.className = 'bigtoast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
@@ -457,6 +458,7 @@ function bucket(t) {
 const BUCKETS = ['Overdue', 'Today', 'Tomorrow', 'This week', 'Later', 'Someday'];
 function sortTasks(a, b) { return (a.due || '9999').localeCompare(b.due || '9999') || (b.pri ? 1 : 0) - (a.pri ? 1 : 0) || (a.time || '99').localeCompare(b.time || '99') || a.u - b.u; }
 function addTask(t) {
+  if (t.who && S.me && t.who !== S.me) notifyPartner(`📝 New task from ${NAME[S.me]}`, t.title + (t.due === today() ? ' (today)' : ''), '#plan');
   return S.put('shared', 'tasks', { title: t.title, who: t.who || S.me, due: t.due || '', time: t.time || '', pri: !!t.pri, repeat: t.repeat || '', notes: t.notes || '', done: false, by: S.me });
 }
 function completeTask(id, me, ev) {
@@ -648,7 +650,7 @@ function home(me) {
   `, me);
   bindTasks(el, me); quickAdd(el, me, today());
   on(el, 'click', '[data-hab]', (e, b) => { if (b.dataset.busy) return; b.dataset.busy = '1'; b.classList.add('pop'); toggleHabit(b.dataset.hab, me, e); setTimeout(reloadKeep, 260); });
-  on(el, 'click', '[data-cheer]', () => { S.put('shared', 'love', { from: me, to: you, text: pickDay(['You\'re doing amazing today 💗', 'Proud of you! 🌸', 'Sending you a big hug 🤗', 'Keep going, my love ✨', 'You make every day better 💕'], me + Date.now()), date: today(), seen: false }); award(me, 'cheer|' + today(), 3, 1, 'Cheered ' + NAME[you]); burst(25); toast('Cheer sent to ' + NAME[you] + ' 💗'); });
+  on(el, 'click', '[data-cheer]', () => { S.put('shared', 'love', { from: me, to: you, text: pickDay(['You\'re doing amazing today 💗', 'Proud of you! 🌸', 'Sending you a big hug 🤗', 'Keep going, my love ✨', 'You make every day better 💕'], me + Date.now()), date: today(), seen: false }); award(me, 'cheer|' + today(), 3, 1, 'Cheered ' + NAME[you]); burst(25); toast('Cheer sent to ' + NAME[you] + ' 💗'); notifyPartner(`💗 ${NAME[me]} is cheering you on`, 'Keep going!'); });
   on(el, 'click', '[data-tease]', () => { const r = race(); const msg = r.lead === me ? pickDay([`👑 Still winning. Just saying.`, `Catch me if you can 😏`, `${r.gap} XP lead. Your move 💅`], 'tz' + Date.now()) : pickDay([`I'm coming for that crown 👀`, `Enjoy the lead while it lasts 😏`, `Watch me tick off everything today 💪`], 'tz' + Date.now()); S.put('shared', 'love', { from: me, to: you, text: msg, date: today(), seen: false }); sfx('pop'); toast('Tease sent 😏'); });
   on(el, 'click', '[data-seen]', () => {
     sfx('love'); burst(40);
@@ -766,7 +768,7 @@ function us(me) {
   const af = $('#af', el); if (af) af.onsubmit = e => { e.preventDefault(); S.put('shared', 'answers', { id: today() + '|' + me, who: me, date: today(), text: formData(e.target).a }); award(me, 'ans|' + today(), 10, 3, 'Answered the daily question'); checkQuests(me); sfx('love'); reloadKeep(); };
   let score = 0; on(el, 'click', '#sc [data-s]', (e, b) => { score = +b.dataset.s; $$('#sc .chip', el).forEach(x => x.classList.toggle('on', +x.dataset.s <= score)); });
   const ck = $('#ck', el); if (ck) ck.onsubmit = e => { e.preventDefault(); if (!score) return toast('Pick some hearts first'); const f = formData(e.target); S.put('shared', 'checkin', { id: weekKey() + '|' + me, who: me, score, thanks: f.thanks, more: f.more, date: today() }); award(me, 'ck|' + weekKey(), 20, 5, 'Weekly check-in'); burst(40); reloadKeep(); };
-  const nf = $('#nf', el); if (nf) { nf.onsubmit = e => { e.preventDefault(); S.put('shared', 'love', { from: me, to: you, text: formData(e.target).text, date: today(), seen: false }); award(me, 'note|' + today(), 5, 2, 'Love note'); checkQuests(me); sfx('love'); burst(30); toast('Sent to ' + NAME[you] + ' 💌'); reloadKeep(); }; on(nf, 'click', '[data-fill]', (e, b) => { $('textarea', nf).value = b.dataset.fill; }); }
+  const nf = $('#nf', el); if (nf) { nf.onsubmit = e => { e.preventDefault(); S.put('shared', 'love', { from: me, to: you, text: formData(e.target).text, date: today(), seen: false }); notifyPartner(`💌 Love note from ${NAME[me]}`, formData(e.target).text.slice(0, 120)); award(me, 'note|' + today(), 5, 2, 'Love note'); checkQuests(me); sfx('love'); burst(30); toast('Sent to ' + NAME[you] + ' 💌'); reloadKeep(); }; on(nf, 'click', '[data-fill]', (e, b) => { $('textarea', nf).value = b.dataset.fill; }); }
   const mf = $('#mf', el); if (mf) mf.onsubmit = e => { e.preventDefault(); const f = formData(e.target); const m = S.put('shared', 'memories', { about: you, by: me, cat: f.cat, text: f.text }); award(me, 'mem|' + m.id, 5, 1, 'Remembered something'); reloadKeep(); };
   on(el, 'click', '[data-mdel]', (e, b) => { S.del('shared', 'memories', b.dataset.mdel); reloadKeep(); });
   on(el, 'click', '[data-reveal]', () => {
@@ -781,7 +783,7 @@ function us(me) {
     const c = window.__coupons[+b.dataset.redeem]; if (heartsOf(me) < c.c) return toast(`You need ${c.c - heartsOf(me)} more 💗`);
     S.put('shared', 'redeems', { by: me, name: c.n, emoji: c.e, cost: c.c, date: today(), done: false });
     S.put('shared', 'love', { from: me, to: you, text: `🎟️ I redeemed a love coupon: ${c.e} ${c.n}`, date: today(), seen: false });
-    burst(60); sfx('chest'); toast('Redeemed! ' + NAME[you] + ' will see it 💞'); reloadKeep();
+    burst(60); sfx('chest'); toast('Redeemed! ' + NAME[you] + ' will see it 💞'); notifyPartner(`🎟️ ${NAME[me]} redeemed a love coupon`, c.e + ' ' + c.n); reloadKeep();
   });
   on(el, 'click', '[data-fulfil]', (e, b) => { const r = S.item('shared', 'redeems', b.dataset.fulfil); S.put('shared', 'redeems', Object.assign(r, { done: true, doneAt: today() })); award(me, 'ful|' + r.id, 15, 3, 'Made a coupon happen'); burst(40); reloadKeep(); });
   const cf2 = $('#cf2', el); if (cf2) cf2.onsubmit = e => { e.preventDefault(); const f = formData(e.target); S.put('shared', 'coupons', { emoji: f.emoji || '🎟️', name: f.name, cost: Math.max(5, +f.cost || 50) }); reloadKeep(); };
@@ -809,6 +811,7 @@ function settings(me) {
   const el = frame('Settings', `
   <section><p>Logged in as <b>${NAME[me]}</b> (${esc(S.email)})</p><p class="muted small">${syncLine() || (S.syncedAt ? 'Synced ' + new Date(S.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')}</p>
   <button class="btn ghost" data-sync>Sync now</button> <button class="btn ghost" data-export>Download a backup</button></section>
+  ${pushSettingsHTML()}
   <section><h2>✨ Free AI coach (Groq)</h2><p class="muted small">${key ? '✓ A free Groq key is saved for both of you. The coach is free.' : 'Paste a free key from console.groq.com → API Keys. It is shared privately with ' + NAME[other(me)] + ' so the coach is free for both of you.'}</p>
   <form id="gk" class="qrow"><input name="k" type="password" autocomplete="off" placeholder="${key ? 'Replace key (gsk_…)' : 'gsk_…'}" required><button class="btn sm">Save</button></form>${key ? '<p class="small"><a href="#settings" data-gkdel>Remove key</a></p>' : ''}</section>
   <section><h2>Theme</h2><div class="seg">${[['game', '🎮 Game (dark)'], ['light', '☀️ Light']].map(([t, l]) => `<button data-theme="${t}" class="${(localStorage.getItem('ow.theme') || 'game') === t ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -817,6 +820,7 @@ function settings(me) {
   <label class="chk"><input type="checkbox" id="hap" ${localStorage.getItem('ow.haptic') === '0' ? '' : 'checked'}> Vibration</label>
   <div class="chips wrap">${['tick', 'coin', 'cash', 'level', 'chest', 'fanfare', 'boom', 'love', 'water'].map(k => `<button class="chip" data-try="${k}">▶ ${k}</button>`).join('')}</div></section>
   <section><button class="btn ghost" data-out>Log out</button></section>`, me, { back: '#more' });
+  bindPushSettings(el);
   on(el, 'click', '[data-sync]', async () => { await S.flush(); await S.pull(); reload(); });
   on(el, 'click', '[data-export]', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([S.exportAll()], { type: 'application/json' })); a.download = 'our-week-backup-' + today() + '.json'; a.click(); });
   on(el, 'click', '[data-theme]', (e, t) => { localStorage.setItem('ow.theme', t.dataset.theme); theme(); reload(); });
@@ -945,15 +949,18 @@ function numModal(title, label, val, cb, extra = '') {
 
 function money(me) {
   const t = param('t') || 'steps';
-  const tabs = seg([['#money', '🪜 Steps'], ['#money?t=month', '📅 Budget'], ['#money?t=worth', '📈 Worth']], t === 'steps' ? '#money' : '#money?t=' + t);
+  const tabs = seg([['#money', '🪜 Plan'], ['#money?t=month', '📅 Budget'], ['#money?t=worth', '📈 Worth'], ['#money?t=her', '💜 Jumana']], t === 'steps' ? '#money' : '#money?t=' + t);
   snapNW();
   let body = '';
-  if (t === 'steps') {
+  if (t === 'her') {
+    body = herMoney(me);
+  } else if (t === 'steps') {
     const { steps, cur } = babySteps();
     const doneN = steps.filter(s => s.done).length;
-    body = `<section class="card hero"><div class="row-between"><div><div class="muted small">You're on</div><div class="display big">Baby Step ${cur.n}</div><div><b>${cur.icon} ${esc(cur.title)}</b></div></div><div class="nwbox"><div class="muted small">Net worth</div><b class="${netWorth() >= 0 ? 'pos' : 'neg'}">${lkr(netWorth())}</b><div class="muted small">${lakh(netWorth())}</div></div></div>
+    body = `<p class="muted small center" style="margin:2px 0 6px">${me === 'akmal' ? 'Your plan as the provider. Jumana sees it too, for accountability 🤝' : "Akmal's plan as the provider. You can cheer him on 💜"}</p><section class="card hero"><div class="row-between"><div><div class="muted small">${me === 'akmal' ? "You're on" : 'Akmal is on'}</div><div class="display big">Baby Step ${cur.n}</div><div><b>${cur.icon} ${esc(cur.title)}</b></div></div><div class="nwbox"><div class="muted small">Net worth</div><b class="${netWorth() >= 0 ? 'pos' : 'neg'}">${lkr(netWorth())}</b><div class="muted small">${lakh(netWorth())}</div></div></div>
     ${cur.forever ? '' : `<div class="xpbar big"><i style="width:${Math.round(cur.pct * 100)}%"></i></div><div class="muted small">${cur.target ? `${lkr(cur.have)} of ${lkr(cur.target)} · ${Math.round(cur.pct * 100)}%` : esc(cur.sub)}</div>`}
     <p class="small">${esc(cur.tip)}</p>${quickMoneyBtns(cur)}</section>
+    ${moneyCheckin(me)}
     <section><h2>The 7 Baby Steps <span class="muted">${doneN} done</span></h2><div class="path">${steps.map(s => `<button class="node ${s.done ? 'done' : ''} ${s === cur ? 'cur' : ''} ${s.na ? 'na' : ''}" data-step="${s.n}"><span class="nb">${s.done ? '✓' : s.icon}</span><span class="nt"><b>${s.n}. ${esc(s.title)}</b><span class="muted small">${esc(s.sub)}</span>${!s.done && !s.na && !s.forever && s.target ? `<span class="mini-bar"><i style="width:${Math.round(s.pct * 100)}%"></i></span>` : ''}</span></button>`).join('')}</div>
     <p class="muted small">Based on Dave Ramsey's 7 Baby Steps, adapted to Sri Lanka. Targets are editable in ⚙️ below. This is a plan to follow, not financial advice.</p></section>
     <section class="card"><h2>🏅 Money badges</h2><div class="badges">${MONEY_BADGES.map(([k, e, n, f]) => { let ok = false; try { ok = f(); } catch (x) {} return `<div class="badge ${ok ? 'on' : ''}" title="${esc(n)}"><span>${ok ? e : '🔒'}</span><small>${esc(n)}</small></div>`; }).join('')}</div></section>
@@ -979,7 +986,7 @@ function money(me) {
     <div class="seg small" id="ttype"><a data-ty="expense" class="on">Spent</a><a data-ty="income">Earned</a></div>
     <div class="qrow"><input name="amt" type="number" inputmode="decimal" step="any" min="0" placeholder="Amount (LKR)" required class="amt"><input name="note" placeholder="What for?"></div>
     <div class="chips wrap" id="tcats">${EXP_CATS.map(([k, e, n], i) => `<button type="button" class="chip ${i === 1 ? 'on' : ''}" data-cat="${k}">${e} ${n}</button>`).join('')}</div>
-    <div class="row2"><input type="date" name="date" value="${m === month() ? today() : m + '-01'}"><div class="chips">${['akmal', 'jumana'].map(w => `<button type="button" class="chip ${w === me ? 'on' : ''}" data-twho="${w}">${w === me ? 'Me' : NAME[w]}</button>`).join('')}</div></div>
+    <div class="row2"><input type="date" name="date" value="${m === month() ? today() : m + '-01'}"><div class="chips">${[['akmal', 'Household'], ['jumana', 'Jumana (own)']].map(([w, l]) => `<button type="button" class="chip ${w === 'akmal' ? 'on' : ''}" data-twho="${w}">${l}</button>`).join('')}</div></div>
     <button class="btn wide">Log it 💸</button></form></section>
     <section class="card"><h2>🧮 Zero-based budget</h2>
     ${b ? `<div class="tri"><div><span class="muted small">Planned income</span><b>${lkr(planInc)}</b></div><div><span class="muted small">Given a job</span><b>${lkr(planned)}</b></div><div><span class="muted small">Left to assign</span><b class="${left === 0 ? 'pos' : left < 0 ? 'neg' : ''}">${lkr(left)}</b></div></div>
@@ -1005,12 +1012,13 @@ function money(me) {
     <form id="if2" class="stack add"><div class="qrow"><select name="type" class="kind">${INV_TYPES.map(x => `<option>${x}</option>`).join('')}</select><input name="name" placeholder="e.g. NDB unit trust" required></div><div class="qrow"><input name="invested" type="number" inputmode="decimal" placeholder="Put in (LKR)" required><input name="value" type="number" inputmode="decimal" placeholder="Worth now (LKR)"><button class="btn round">+</button></div></form></section>`;
   }
   const el = frame('Money', tabs + body, me);
-  moneyCheck(me);
+  if (me === 'akmal') moneyCheck(me);
+  bindHerMoney(el, me); bindCheckin(el, me);
   on(el, 'click', '[data-step]', (e, b) => { const s = babySteps().steps[+b.dataset.step - 1]; modal(`<div class="big-emoji">${s.icon}</div><h2 class="display">Step ${s.n}: ${esc(s.title)}</h2><p>${esc(s.sub)}</p>${s.target && !s.forever ? `<div class="xpbar big"><i style="width:${Math.round(s.pct * 100)}%"></i></div>` : ''}<p class="small left">${esc(s.tip)}</p>${s.n === 5 ? '<button class="btn ghost wide" data-kids>Toggle "we have children"</button>' : ''}`); const k = $('[data-kids]'); if (k) k.onclick = () => { S.set(M, 'settings', Object.assign({}, S.get(M, 'settings', {}), { kids: !mset('kids') })); closeModal(); reloadKeep(); }; });
   on(el, 'click', '[data-qm]', (e, b) => { const a = b.dataset.qm; if (a === 'efund') addToKind('emergency', 'Emergency fund'); else if (a === 'debts') go('#money?t=worth'); else if (a === 'log') go('#money?t=month'); else if (a === 'retire') numModal('Monthly retirement investing', 'EPF (8% + 12%) + ETF (3%) + any extra, per month', mset('retire') || '', v => { S.set(M, 'settings', Object.assign({}, S.get(M, 'settings', {}), { retire: v })); reloadKeep(); }); });
   const ms = $('#ms', el); if (ms) ms.onsubmit = e => { e.preventDefault(); const f = formData(e.target); S.set(M, 'settings', { starter: +f.starter || 100000, months: +f.months || 3, retire: +f.retire || 0, homeTarget: +f.homeTarget || 0, eduTarget: +f.eduTarget || 0, kids: !!f.kids }); toast('Targets saved'); reloadKeep(); };
   // month view
-  let ty = 'expense', cat = 'food', twho = me;
+  let ty = 'expense', cat = 'food', twho = 'akmal';
   const tx = $('#tx', el);
   if (tx) {
     const drawCats = () => { $('#tcats', el).innerHTML = (ty === 'income' ? INC_CATS : EXP_CATS).map(([k, e2, n], i) => `<button type="button" class="chip ${k === cat ? 'on' : ''}" data-cat="${k}">${e2} ${n}</button>`).join(''); };
@@ -1052,6 +1060,43 @@ function setBud(me, m, k, v) {
   const planned = Object.keys(b).filter(x => x !== '_income').reduce((a, x) => a + (+b[x] || 0), 0);
   if (+b._income > 0 && planned === +b._income) { const z = S.get(M, 'zbb', {}); if (!z[m]) { z[m] = true; S.set(M, 'zbb', z); } if (award(me, 'zbb|' + m, 40, 10, 'Every rupee has a job', { quiet: true })) celebrate('🧮', 'Every rupee has a job!', 'Your whole income is planned for the month. Budget boss. +40 XP · +10 💗', 'fanfare'); }
   sfx('tick'); reloadKeep();
+}
+// ---------- HER MONEY (optional): Jumana's own savings, hers to keep; investing for our future only if she wants ----------
+// Islamic note shown in-app: the husband provides (nafaqah); a wife's earnings are her own. Nothing here is required of her.
+const HER = 'jumana';
+function herPots() { return S.list(HER, 'pots'); }
+function herTotal() { return herPots().reduce((a, p) => a + (+p.bal || 0), 0); }
+function herMoney(me) {
+  const isHer = me === 'jumana', pots = herPots(), shown = S.get(HER, 'shareMoney', true);
+  const ideas = [['🌱', 'My savings'], ['🕌', 'Hajj / Umrah fund'], ['🎓', 'My studies'], ['🪙', 'Gold'], ['🏡', 'Our future home (my share)'], ['🤲', 'Sadaqah jar']];
+  if (!isHer && !shown) return `<section class="card center"><div class="big-emoji">🔒</div><p>Jumana keeps her money private. That's her right 💜</p></section>`;
+  return `<section class="card hero"><div class="row-between"><div><div class="display h-title">${isHer ? 'My money' : "Jumana's money"} 💜</div><div class="muted small">${isHer ? 'Yours to keep. Akmal provides for the home (nafaqah), so this is extra, only if you want.' : 'Hers to keep. Encourage, never pressure.'}</div></div><div class="nwbox"><div class="muted small">Total</div><b>${lkr(herTotal())}</b></div></div></section>
+  <div class="needs">${pots.map(p => `<div class="need" data-pot="${p.id}"><span class="ne">${esc(p.emoji)}</span><div class="nb2"><b>${esc(p.name)}</b>${+p.goal ? `<span class="mini-bar"><i style="width:${Math.min(100, Math.round((+p.bal || 0) / p.goal * 100))}%"></i></span><span class="muted small">${lkr(p.bal)} of ${lkr(p.goal)}</span>` : `<span class="muted small">${lkr(p.bal)}</span>`}</div>${isHer ? `<button class="btn sm" data-potadd="${p.id}">+ Add</button>` : ''}</div>`).join('') || `<div class="empty"><div class="big-emoji">🌱</div><p>${isHer ? 'Start a pot if you like. No pressure at all.' : 'Nothing here yet.'}</p></div>`}</div>
+  ${isHer ? `<section><h2>Start a pot</h2><div class="chips wrap">${ideas.filter(([, n]) => !pots.some(p => p.name === n)).map(([e, n]) => `<button class="chip" data-potnew="${esc(e)}|${esc(n)}">${e} ${esc(n)}</button>`).join('')}</div>
+  <label class="chk small" style="margin-top:12px"><input type="checkbox" id="share" ${shown ? 'checked' : ''}> Let Akmal see my totals</label></section>` : ''}`;
+}
+function bindHerMoney(el, me) {
+  on(el, 'click', '[data-potnew]', (e, b) => { const [em, n] = b.dataset.potnew.split('|'); numModal(em + ' ' + n, 'Goal (optional, LKR)', '', v => { S.put(HER, 'pots', { name: n, emoji: em, bal: 0, goal: v || 0 }); sfx('sprout'); reloadKeep(); }); });
+  on(el, 'click', '[data-potadd]', (e, b) => { e.stopPropagation(); const p = S.item(HER, 'pots', b.dataset.potadd); numModal('Add to ' + esc(p.name), 'Amount (LKR)', '', v => { const nb = (+p.bal || 0) + v; S.put(HER, 'pots', Object.assign(p, { bal: nb })); award(me, 'pot|' + p.id + '|' + today(), 8, 2, 'Saved for ' + p.name, { quiet: true }); sfx('coin'); floatText('💜 +' + lkr(v)); if (+p.goal && nb >= +p.goal && (+p.bal - v) < +p.goal) celebrate(p.emoji, 'Goal reached!', `<b>${esc(p.name)}</b> is fully funded. Masha'Allah! 🎉`, 'fanfare'); reloadKeep(); }); });
+  on(el, 'click', '[data-pot]', (e, b) => { if (me !== 'jumana') return; const p = S.item(HER, 'pots', b.dataset.pot); numModal(esc(p.name), 'Balance now (LKR)', p.bal, (v, f) => { if (f.del) S.del(HER, 'pots', p.id); else S.put(HER, 'pots', Object.assign(p, { bal: v })); reloadKeep(); }, '<label class="chk"><input type="checkbox" name="del"> Delete this pot</label>'); });
+  const sh = $('#share', el); if (sh) sh.onchange = e => S.set(HER, 'shareMoney', e.target.checked);
+}
+
+// ---------- weekly money check-in: accountability for both, Akmal leads ----------
+function moneyCheckin(me) {
+  const wk = weekKey(), mine = S.item(M, 'mcheck', wk + '|akmal'), herNote = S.item(M, 'mcheck', wk + '|jumana');
+  const spent = txs().filter(t => t.type === 'expense' && t.date >= wk).reduce((a, t) => a + (+t.amt || 0), 0);
+  const bs = babySteps().cur;
+  if (me === 'akmal') return `<section class="card"><h2>🤝 Weekly money check-in</h2>${mine ? `<p>✓ Done this week: <b>${esc(mine.did)}</b>${mine.next ? ` · Next: ${esc(mine.next)}` : ''}</p>${herNote ? `<div class="ans">${avatar('jumana', 22)} ${esc(herNote.text)}</div>` : '<p class="muted small">Jumana can leave a note or encouragement.</p>'}`
+    : `<p class="muted small">Spent ${lkr(spent)} since Monday · on Baby Step ${bs.n}. One minute, keeps you honest 💪</p><form id="mc" class="stack"><input name="did" placeholder="What did I do for our money this week?" required><input name="next" placeholder="One step for next week"><button class="btn wide">Check in +25 XP</button></form>`}</section>`;
+  return `<section class="card"><h2>🤝 Akmal's weekly money check-in</h2>${mine ? `<div class="ans">${avatar('akmal', 22)} ${esc(mine.did)}${mine.next ? ` → next: ${esc(mine.next)}` : ''}</div>` : `<p class="muted small">Akmal hasn't checked in this week yet.</p><button class="btn sm ghost" data-nudge>👋 Nudge him gently</button>`}
+  ${herNote ? `<p class="muted small">Your note: ${esc(herNote.text)}</p>` : `<form id="mcj" class="qrow"><input name="t" placeholder="Encourage him or share a thought"><button class="btn round">➤</button></form>`}</section>`;
+}
+function bindCheckin(el, me) {
+  const wk = weekKey();
+  const f = $('#mc', el); if (f) f.onsubmit = e => { e.preventDefault(); const x = formData(f); S.put(M, 'mcheck', { id: wk + '|akmal', did: x.did, next: x.next, date: today() }); award(me, 'mcheck|' + wk, 25, 6, 'Money check-in'); burst(40); sfx('fanfare'); notifyPartner('🤝 Akmal checked in on our money', x.did.slice(0, 120), '#money'); reloadKeep(); };
+  const g = $('#mcj', el); if (g) g.onsubmit = e => { e.preventDefault(); const t = formData(g).t; if (!t) return; S.put(M, 'mcheck', { id: wk + '|jumana', text: t, date: today() }); award(me, 'mnote|' + wk, 5, 2, 'Money encouragement'); notifyPartner('💜 Jumana on our money', t.slice(0, 120), '#money'); sfx('love'); reloadKeep(); };
+  const n = $('[data-nudge]', el); if (n) n.onclick = () => { notifyPartner('👋 Money check-in time', 'Jumana would love a 1-minute update on our money 💜', '#money'); toast('Gentle nudge sent 💜'); n.disabled = true; };
 }
 // ---------- PLANTS: grow anything, with an AI plant expert ----------
 const P = 'shared';
@@ -1210,6 +1255,123 @@ function feedbackView(me) {
     fbBusy = false; if (view === 'feedback') reloadKeep();
   });
 }
+/* Our Week v5: SIMPLE layer. 5 tabs (Today, Tasks, 💝 Jumana, Money, More), floating Coach, push notifications. */
+
+// ---------- push notifications ----------
+const VAPID = 'BCarm6NWyUNb2rU4wUtGIBME3ZU2OW9fNfTJuqBG_eTYrSHPU67oxgdIMfCUXZLKC1gCEaUy3PK0sURSo90qV4E';
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+async function pushCall(body) {
+  const r = await fetch(S.fnUrl + 'ourweek-push', { method: 'POST', headers: { apikey: S.key, Authorization: 'Bearer ' + await S.token(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json().catch(() => ({}));
+}
+async function enablePush() {
+  if (!pushOK()) throw new Error(isIOS() && !standalone() ? 'On iPhone: tap Share → Add to Home Screen, open Our Week from there, then turn on notifications.' : 'This browser does not support notifications.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in your phone settings for this app.');
+  const reg = await navigator.serviceWorker.ready;
+  const key = Uint8Array.from(atob(VAPID.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  await pushCall({ action: 'subscribe', sub: sub.toJSON() });
+  localStorage.setItem('ow.push', '1');
+  return pushCall({ action: 'test' });
+}
+async function pushState() { try { if (!pushOK() || Notification.permission !== 'granted') return false; const reg = await navigator.serviceWorker.ready; return !!(await reg.pushManager.getSubscription()); } catch (e) { return false; } }
+// tell the partner (fire-and-forget; quiet if offline)
+function notifyPartner(title, body, url) { if (!S.me) return; pushCall({ action: 'notify', title, body, url: 'https://akmalnimaladasa.github.io/our-week/' + (url || '') }).catch(() => {}); }
+
+// ---------- what Jumana needs from Akmal ----------
+const NEED_IDEAS = [['🛒', 'Pick up groceries'], ['🍛', 'Cook dinner tonight'], ['🧺', 'Do the laundry'], ['🚗', 'Drop / pick me up'], ['☕', 'Make me tea'], ['🤗', 'A hug'], ['📞', 'Call me'], ['🧹', 'Clean up'], ['💊', 'Buy medicine'], ['🌙', 'Let me sleep in'], ['📚', 'Quiet time to study'], ['💬', 'Talk tonight']];
+const URG = { now: ['🔥', 'Now'], today: ['☀️', 'Today'], week: ['📅', 'This week'] };
+function needs() { return S.list('shared', 'needs'); }
+function openNeeds() { return needs().filter(n => !n.done).sort((a, b) => ['now', 'today', 'week'].indexOf(a.urg) - ['now', 'today', 'week'].indexOf(b.urg) || a.u - b.u); }
+function addNeed(text, emoji, urg) {
+  const n = S.put('shared', 'needs', { text, emoji: emoji || '💝', urg: urg || 'today', date: today(), done: false, by: 'jumana' });
+  notifyPartner(`💝 Jumana needs: ${text}`, `${URG[urg || 'today'][0]} ${URG[urg || 'today'][1]} · tap to say "on it"`, '#her');
+  return n;
+}
+function her(me) {
+  const open = openNeeds(), done = needs().filter(n => n.done).sort((a, b) => b.u - a.u).slice(0, 8);
+  const isHer = me === 'jumana';
+  const doneWeek = needs().filter(n => n.done && daysUntil(n.doneAt || '2000-01-01') > -7).length;
+  const el = frame(isHer ? '💝 Ask Akmal' : '💝 For Jumana', `
+  <section class="hero big-hero"><div class="hero-em">💝</div><div>
+  <div class="display h-title">${isHer ? 'What do you need from Akmal?' : open.length ? `Jumana needs ${open.length} thing${open.length === 1 ? '' : 's'}` : 'All done for Jumana 💜'}</div>
+  <div class="muted small">${isHer ? 'Tap one. He gets a notification right away.' : `You've done ${doneWeek} for her this week ${doneWeek >= 5 ? '👑 Husband of the week!' : '💪'}`}</div></div></section>
+  ${isHer ? `<div class="need-grid">${NEED_IDEAS.map(([e, t]) => `<button class="need-tile" data-need="${esc(e)}|${esc(t)}"><span>${e}</span><b>${esc(t)}</b></button>`).join('')}</div>
+  <form id="nf2" class="qa card"><div class="qrow"><input name="t" placeholder="Something else…" autocomplete="off"><button class="btn round">+</button></div>
+  <div class="chips small">${Object.entries(URG).map(([k, [e, l]]) => `<button type="button" class="chip ${k === 'today' ? 'on' : ''}" data-urg="${k}">${e} ${l}</button>`).join('')}</div></form>` : ''}
+  <section><h2>${isHer ? 'Waiting on Akmal' : 'To do for her'}</h2>
+  <div class="needs">${open.map(n => `<div class="need ${n.urg}" data-nid="${n.id}"><span class="ne">${esc(n.emoji)}</span><div class="nb2"><b>${esc(n.text)}</b><span class="muted small">${URG[n.urg] ? URG[n.urg].join(' ') : ''}${n.ack ? ' · 👍 on it' : ''}</span></div>
+  ${isHer ? `<button class="x" data-ndel="${n.id}" aria-label="Remove">×</button>` : `${n.ack ? '' : `<button class="btn sm ghost" data-ack="${n.id}">👍 On it</button>`}<button class="btn sm" data-ndone="${n.id}">Done ✓</button>`}</div>`).join('') || `<div class="empty"><div class="big-emoji">${isHer ? '🌸' : '😌'}</div><p>${isHer ? 'Nothing waiting. Ask for anything above.' : 'Nothing right now. Maybe surprise her? 🌹'}</p></div>`}</div></section>
+  ${done.length ? `<section><h2>Done with love</h2><div class="needs">${done.map(n => `<div class="need done"><span class="ne">${esc(n.emoji)}</span><div class="nb2"><b>${esc(n.text)}</b><span class="muted small">✓ ${fmtDate(n.doneAt || n.date)}${n.thanked ? ' · 💜 thanked' : ''}</span></div>${isHer && !n.thanked ? `<button class="btn sm" data-thank="${n.id}">💜 Thank</button>` : ''}</div>`).join('')}</div></section>` : ''}`, me);
+  let urg = 'today';
+  on(el, 'click', '[data-urg]', (e, b) => { urg = b.dataset.urg; $$('[data-urg]', el).forEach(x => x.classList.toggle('on', x === b)); });
+  on(el, 'click', '[data-need]', (e, b) => { const [em, t] = b.dataset.need.split('|'); addNeed(t, em, urg); b.classList.add('pop'); sfx('love'); floatText('💝 Sent to Akmal', e.clientX, e.clientY - 30); setTimeout(reloadKeep, 350); });
+  const f = $('#nf2', el); if (f) f.onsubmit = e => { e.preventDefault(); const t = $('input', f).value.trim(); if (!t) return; addNeed(t, '💝', urg); sfx('love'); toast('Sent to Akmal 💝'); reloadKeep(); };
+  on(el, 'click', '[data-ack]', (e, b) => { const n = S.item('shared', 'needs', b.dataset.ack); S.put('shared', 'needs', Object.assign(n, { ack: true })); notifyPartner('👍 Akmal is on it', n.text, '#her'); award(me, 'ack|' + n.id, 3, 1, 'On it'); setTimeout(reloadKeep, 300); });
+  on(el, 'click', '[data-ndone]', (e, b) => { const n = S.item('shared', 'needs', b.dataset.ndone); S.put('shared', 'needs', Object.assign(n, { done: true, doneAt: today() })); award(me, 'need|' + n.id, 20, 5, 'Did it for Jumana', { x: e.clientX, y: e.clientY - 30 }); burst(50); sfx('fanfare'); notifyPartner(`✅ Done: ${n.text}`, 'Akmal did it 💜 Tap to say thanks', '#her'); setTimeout(reloadKeep, 400); });
+  on(el, 'click', '[data-ndel]', (e, b) => { S.del('shared', 'needs', b.dataset.ndel); reloadKeep(); });
+  on(el, 'click', '[data-thank]', (e, b) => { const n = S.item('shared', 'needs', b.dataset.thank); S.put('shared', 'needs', Object.assign(n, { thanked: true })); S.put('shared', 'love', { from: me, to: other(me), text: `💜 Thank you for: ${n.text}`, date: today(), seen: false }); award(me, 'thank|' + n.id, 5, 2, 'Said thanks'); notifyPartner('💜 Jumana says thank you', n.text, '#her'); burst(30); sfx('love'); setTimeout(reloadKeep, 300); });
+}
+
+// ---------- TODAY: one simple screen ----------
+function todayView(me) {
+  const you = other(me), d = today();
+  const tasksToday = openTasks(t => (t.who === me || t.who === 'both') && (!t.due || daysUntil(t.due) <= 0)).sort(sortTasks);
+  const habs = todaysHabits(me);
+  const items = tasksToday.length + habs.length;
+  const doneT = tasks().filter(t => t.done && t.doneAt === d && t.doneBy === me).length, doneH = habs.filter(h => hDone(h, me, d)).length;
+  const total = items + doneT, doneAll = doneT + doneH, pct = total ? Math.round(doneAll / total * 100) : 0;
+  const r = race(), mine = me === 'akmal' ? r.a : r.j, theirs = me === 'akmal' ? r.j : r.a;
+  const unseen = S.list('shared', 'love').filter(n => n.to === me && !n.seen);
+  const nd = openNeeds();
+  const up = upcomingDates()[0];
+  const hr = new Date().getHours();
+  const el = frame(hr < 12 ? 'Good morning ☀️' : hr < 17 ? 'Good afternoon 🌤️' : 'Good evening 🌙', `
+  ${unseen.length ? `<button class="banner love" data-seen>💌 <b>${NAME[you]} sent you ${unseen.length > 1 ? unseen.length + ' messages' : 'a message'}</b><span>Open</span></button>` : ''}
+  ${me === 'akmal' && nd.length ? `<a href="#her" class="banner need-b">💝 <b>Jumana needs: ${esc(nd[0].text)}${nd.length > 1 ? ` +${nd.length - 1}` : ''}</b><span>Go</span></a>` : ''}
+  <section class="hero big-hero today-hero"><div class="ring-big">${ring(doneAll, total || 1, 'Today')}<b>${pct}%</b></div>
+  <div><div class="display h-title">${total === 0 ? 'Nothing planned 😌' : doneAll === total ? 'All done! 🎉' : `${total - doneAll} left today`}</div>
+  <div class="muted small">${doneAll ? `✓ ${doneAll} done · ` : ''}+${todayXP(me)} XP today</div></div></section>
+  <div class="mini-race"><span class="${r.lead === 'akmal' ? 'lead' : ''}">${avatar('akmal', 24)} ${r.a}</span><div class="tug sm"><i class="ta" style="width:${r.pctA}%"></i><i class="tj" style="width:${100 - r.pctA}%"></i></div><span class="${r.lead === 'jumana' ? 'lead' : ''}">${r.j} ${avatar('jumana', 24)}</span></div>
+  <p class="center small race-msg">${!r.lead ? 'Tied this week 🤝' : r.lead === me ? `👑 You lead by ${r.gap}` : `${r.gap} XP to catch ${NAME[you]} 🏃`}</p>
+  <section class="card list-card"><ul class="tasks">
+  ${habs.map(h => { const dn = hDone(h, me, d); return `<li class="task habit ${dn ? 'done' : ''}"><button class="tick" data-htick="${h.id}">${dn ? '✓' : ''}</button><div class="tb"><div class="tt">${esc(h.emoji)} ${esc(h.name)}</div><div class="tm"><span>habit${hStreak(h, me) > 1 ? ' · 🔥 ' + hStreak(h, me) : ''}</span></div></div></li>`; }).join('')}
+  ${tasksToday.map(t => taskRow(t, me)).join('')}
+  ${!items ? `<li class="muted center" style="justify-content:center">Add something below, or ask ✨</li>` : ''}</ul>
+  ${qaForm(me, true)}</section>
+  ${up && daysUntil(up.next) <= 14 ? `<a href="#us?t=dates" class="banner date-b">${esc(up.emoji || '📅')} <b>${esc(up.title)}</b><span>${daysUntil(up.next) === 0 ? 'Today!' : 'in ' + daysUntil(up.next) + 'd'}</span></a>` : ''}
+  ${localStorage.getItem('ow.push') ? '' : `<button class="banner push-b" data-push>🔔 <b>Turn on notifications</b><span>On</span></button>`}`, me);
+  bindTasks(el, me); quickAdd(el, me, today());
+  on(el, 'click', '[data-htick]', (e, b) => { if (b.dataset.busy) return; b.dataset.busy = 1; b.closest('.task').classList.add('pop'); toggleHabit(b.dataset.htick, me, e); setTimeout(reloadKeep, 280); });
+  on(el, 'click', '[data-seen]', () => { sfx('love'); burst(40); modal(`<div class="big-emoji">💌</div>${unseen.map(n => `<div class="lovenote"><p>${esc(n.text)}</p><div class="muted small">— ${NAME[n.from]}, ${fmtDate(n.date)}</div></div>`).join('')}`, 'love'); unseen.forEach(n => S.put('shared', 'love', Object.assign(n, { seen: true }))); });
+  on(el, 'click', '[data-push]', async () => { try { await enablePush(); toast('🔔 Notifications on!'); reloadKeep(); } catch (er) { modal(`<div class="big-emoji">🔔</div><p>${esc(er.message)}</p>`); } });
+}
+
+// ---------- MORE: everything else, as big tiles ----------
+function moreView(me) {
+  const t = trophies();
+  const tiles = [['#habits', '🔥', 'Habits', '#ff9600'], ['#us', '💞', 'Us', '#e0457b'], ['#plants', '🌿', 'Plants', '#16a37f'], ['#shop', '🛒', 'Shopping', '#1cb0f6'], ['#week', '🗓️', 'Week plan', '#7c3aed'], ['#us?t=dates', '🎂', 'Special days', '#ff6b9a'], ['#feedback', '🕊️', 'Kind & honest', '#8f7cff'], ['#us?t=rewards', '🎟️', 'Love coupons', '#ffb000']]
+    .concat(me === 'jumana' ? [['#tutor', '🎓', 'Tutoring', '#2b6cff'], ['#career', '🧪', 'Career', '#16a37f']] : [['#income', '💼', 'Side income', '#2b6cff']])
+    .concat([['#settings', '⚙️', 'Settings', '#3a3270']]);
+  frame('More', `
+  <section class="card center trophy-row"><div>${avatar('akmal', 34)}<b>${t.akmal}</b></div><div class="muted small">🏆 weeks won</div><div>${avatar('jumana', 34)}<b>${t.jumana}</b></div></section>
+  <div class="tiles">${tiles.map(([h, e, l, c]) => `<a href="${h}" class="tile" style="--c:${c}"><span>${e}</span><b>${l}</b></a>`).join('')}</div>`, me);
+}
+
+// ---------- settings: notifications section ----------
+function pushSettingsHTML() {
+  return `<section class="card"><h2>🔔 Notifications</h2><p class="muted small" id="pstate">Checking…</p>
+  <div class="row2"><button class="btn" data-pon>Turn on</button><button class="btn ghost" data-ptest>Send test</button></div>
+  <p class="muted small">You'll get: what ${NAME[other(S.me)]} needs or did for you, love notes, a 7:30am summary, task reminders before their time, and special days. iPhone: add Our Week to your Home Screen first (Share → Add to Home Screen).</p></section>`;
+}
+function bindPushSettings(el) {
+  pushState().then(on2 => { const p = $('#pstate', el); if (p) p.textContent = on2 ? '✓ On for this phone' : 'Off on this phone'; });
+  const a = $('[data-pon]', el); if (a) a.onclick = async () => { try { await enablePush(); toast('🔔 On! Check for a test notification'); reloadKeep(); } catch (er) { toast(er.message); } };
+  const b = $('[data-ptest]', el); if (b) b.onclick = async () => { try { const r = await pushCall({ action: 'test' }); toast(r.sent ? '🔔 Sent to ' + r.sent + ' device(s)' : 'No phone registered yet. Tap Turn on.'); } catch (er) { toast('Offline'); } };
+}
 // ---------- COACH: AI that can read and change every part of the app ----------
 const T = (name, description, props, req) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties: props, required: req || [] } } });
 const str = d => ({ type: 'string', description: d }), num = d => ({ type: 'number', description: d }), bool = d => ({ type: 'boolean', description: d });
@@ -1255,6 +1417,7 @@ function coachTools() {
     T('pay_debt', 'Record a payment on a debt (debt snowball).', { debt_id: str(''), amount: num('') }, ['debt_id', 'amount']),
     T('update_balance', 'Set an account balance or investment value.', { kind: { type: 'string', enum: ['account', 'investment'] }, id: str(''), value: num('') }, ['kind', 'id', 'value']),
     T('water_plants', 'Log watering/care for plants.', { ids: arr({ type: 'string' }), kind: { type: 'string', enum: ['water', 'feed', 'prune', 'repot', 'new', 'flower'] } }, ['ids']),
+    T('add_need', 'Jumana asks Akmal for something (sends him a notification).', { text: str(''), emoji: str(''), urg: { type: 'string', enum: ['now', 'today', 'week'] } }, ['text']),
     T('open_screen', 'Navigate the app to a screen so the user sees the result.', { screen: { type: 'string', enum: ['home', 'plan', 'week', 'habits', 'us', 'us?t=notes', 'us?t=know', 'us?t=dates', 'us?t=rewards', 'shop', 'tutor', 'career', 'income', 'settings', 'money', 'money?t=month', 'money?t=worth', 'plants', 'feedback'] } }, ['screen'])
   ];
 }
@@ -1286,6 +1449,7 @@ function runTool(me, name, a) {
     case 'pay_debt': return payDebt(me, a.debt_id, a.amount);
     case 'update_balance': { const c = a.kind === 'investment' ? 'invest' : 'accounts'; const x = S.item(M, c, a.id); if (!x) return 'Not found'; if (c === 'invest') S.put(M, c, Object.assign(x, { value: +a.value, upd: today(), hist: (x.hist || []).concat([[today(), +a.value]]).slice(-24) })); else S.put(M, c, Object.assign(x, { bal: +a.value, upd: today() })); return 'Updated ' + x.name; }
     case 'water_plants': { (a.ids || []).forEach(id => careAct(me, id, a.kind || 'water')); return `Logged ${a.kind || 'water'} for ${(a.ids || []).length} plant(s)`; }
+    case 'add_need': addNeed(a.text, a.emoji, a.urg); return 'Asked Akmal: ' + a.text;
     case 'open_screen': pendingNav = '#' + a.screen; return 'Opening ' + a.screen;
   }
   return 'Unknown action';
@@ -1317,6 +1481,8 @@ function snapshot(me) {
     career_bioloom_answers: S.get('jumana', 'career2', {}),
     money: (() => { const bs = babySteps(); return { baby_step: bs.cur.n + ' ' + bs.cur.title, steps: bs.steps.map(s => ({ n: s.n, done: s.done, pct: Math.round(s.pct * 100), sub: s.sub })), net_worth: Math.round(netWorth()), month: { income: monthSum(month(), 'income'), spent: monthSum(month(), 'expense'), budget: budgetOf(month()), by_cat: Object.fromEntries(EXP_CATS.map(c => [c[0], monthSum(month(), 'expense', c[0])]).filter(x => x[1])) }, accounts: accts().map(a => pick(a, ['id', 'name', 'kind', 'bal'])), debts: debtsOf().map(d => pick(d, ['id', 'name', 'kind', 'bal', 'min', 'rate'])), investments: invs().map(i => pick(i, ['id', 'name', 'type', 'invested', 'value'])) }; })(),
     kind_feedback_recent: S.list('shared', 'feedback').sort((a, b) => b.u - a.u).slice(0, 4).map(x => ({ from: x.from, to: x.to, appr: x.appr, feel: x.feel, wish: x.wish, react: x.react })),
+    jumana_needs_open: openNeeds().map(n => ({ id: n.id, text: n.text, urg: n.urg, ack: !!n.ack })),
+    jumana_own_money: S.get('jumana', 'shareMoney', true) ? { total: herTotal(), pots: herPots().map(p => ({ name: p.name, bal: p.bal, goal: p.goal })) } : 'private',
     plants: S.list('shared', 'plants').map(p => ({ id: p.id, name: p.nick || p.common || p.name, water_in_days: plantDue(p) })),
     my_coach_notes: S.list(me, 'notes').slice(-10).map(n => n.text)
   });
@@ -1327,7 +1493,7 @@ function systemPrompt(me) {
 THE APP'S PURPOSE: make their lives EASIER. Keep them on top of tasks and productive, without adding pressure. You do the typing so they don't have to.
 Jumana: works Mon–Fri plus Saturday half day; BSc (Hons) Biomedical Science at ICBT (self-study; attends exams and lab practicals); part-time tutoring through a matching company (paid per session); cooks; considering a Sunday internship at BioLoom Islands. Her biggest problem is overload.
 Akmal: intern forward deployed engineer and marketer at Terminus; building and marketing his own apps; needs more income, urgent cash and long-term wealth; building an exercise habit.
-MONEY: they follow Dave Ramsey's 7 Baby Steps adapted to Sri Lanka in LKR (starter emergency fund, debt snowball smallest-first, 3–6 months fund, invest 15% incl. EPF/ETF, kids' education, pay off home, build wealth and give). Encourage, never shame; suggest the next concrete step. Not financial advice.
+MONEY: Akmal is the provider (nafaqah, Sunnah); household money, budget and the Baby Steps are HIS plan and responsibility, and Jumana sees it for accountability. Jumana's own earnings are hers; her savings/investing pots are optional extras she controls. Never pressure her to contribute. They follow Dave Ramsey's 7 Baby Steps adapted to Sri Lanka in LKR (starter emergency fund, debt snowball smallest-first, 3–6 months fund, invest 15% incl. EPF/ETF, kids' education, pay off home, build wealth and give). Encourage, never shame; suggest the next concrete step. Not financial advice.
 PLANTS: you are also an expert horticulturist for Sri Lanka's climate and can help grow any plant.
 WHAT YOU CAN DO: control every part of the app with tools (money: log_money, set_budget, pay_debt, update_balance; plants: water_plants; tasks, habits, timetable, special days, remembering things about each other, love notes, shopping, meals, tutoring, income leads, settings, career inputs, navigation). Use save_item/delete_items for anything without a dedicated tool. Always use ids from the data; never invent ids. Act directly when the request is clear; for deleting several things or sending a love note you wrote yourself, confirm first.
 HOW TO HELP: (1) do what's asked, then confirm in one short line; (2) planning: realistic, protect sleep, rest, prayer and us-time; flag overload and suggest what to drop, delegate to the spouse or move; (3) insights from the data: overdue items, streaks, trends, money; (4) marriage: be kind and practical; suggest small thoughtful gestures using what they've saved about each other and upcoming special days; never take sides; encourage talking to each other; (5) productivity: break big things into small next steps, suggest the single next action.
@@ -1412,7 +1578,7 @@ function coach(me) {
 }
 
 // ---------- router ----------
-const ROUTES = { feedback: feedbackView, home, plan, week, habits: habitsView, us, coach, more, shop, tutor, career, income, settings, money, plants: plantsView };
+const ROUTES = { her, feedback: feedbackView, dash: home, plan, week, habits: habitsView, us, coach, oldmore: more, shop, tutor, career, income, settings, money, plants: plantsView, more: moreView, home: todayView };
 function render() {
   const me = S.me;
   if (!me) return login();

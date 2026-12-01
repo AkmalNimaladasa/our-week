@@ -110,15 +110,18 @@ function numModal(title, label, val, cb, extra = '') {
 
 function money(me) {
   const t = param('t') || 'steps';
-  const tabs = seg([['#money', '🪜 Steps'], ['#money?t=month', '📅 Budget'], ['#money?t=worth', '📈 Worth']], t === 'steps' ? '#money' : '#money?t=' + t);
+  const tabs = seg([['#money', '🪜 Plan'], ['#money?t=month', '📅 Budget'], ['#money?t=worth', '📈 Worth'], ['#money?t=her', '💜 Jumana']], t === 'steps' ? '#money' : '#money?t=' + t);
   snapNW();
   let body = '';
-  if (t === 'steps') {
+  if (t === 'her') {
+    body = herMoney(me);
+  } else if (t === 'steps') {
     const { steps, cur } = babySteps();
     const doneN = steps.filter(s => s.done).length;
-    body = `<section class="card hero"><div class="row-between"><div><div class="muted small">You're on</div><div class="display big">Baby Step ${cur.n}</div><div><b>${cur.icon} ${esc(cur.title)}</b></div></div><div class="nwbox"><div class="muted small">Net worth</div><b class="${netWorth() >= 0 ? 'pos' : 'neg'}">${lkr(netWorth())}</b><div class="muted small">${lakh(netWorth())}</div></div></div>
+    body = `<p class="muted small center" style="margin:2px 0 6px">${me === 'akmal' ? 'Your plan as the provider. Jumana sees it too, for accountability 🤝' : "Akmal's plan as the provider. You can cheer him on 💜"}</p><section class="card hero"><div class="row-between"><div><div class="muted small">${me === 'akmal' ? "You're on" : 'Akmal is on'}</div><div class="display big">Baby Step ${cur.n}</div><div><b>${cur.icon} ${esc(cur.title)}</b></div></div><div class="nwbox"><div class="muted small">Net worth</div><b class="${netWorth() >= 0 ? 'pos' : 'neg'}">${lkr(netWorth())}</b><div class="muted small">${lakh(netWorth())}</div></div></div>
     ${cur.forever ? '' : `<div class="xpbar big"><i style="width:${Math.round(cur.pct * 100)}%"></i></div><div class="muted small">${cur.target ? `${lkr(cur.have)} of ${lkr(cur.target)} · ${Math.round(cur.pct * 100)}%` : esc(cur.sub)}</div>`}
     <p class="small">${esc(cur.tip)}</p>${quickMoneyBtns(cur)}</section>
+    ${moneyCheckin(me)}
     <section><h2>The 7 Baby Steps <span class="muted">${doneN} done</span></h2><div class="path">${steps.map(s => `<button class="node ${s.done ? 'done' : ''} ${s === cur ? 'cur' : ''} ${s.na ? 'na' : ''}" data-step="${s.n}"><span class="nb">${s.done ? '✓' : s.icon}</span><span class="nt"><b>${s.n}. ${esc(s.title)}</b><span class="muted small">${esc(s.sub)}</span>${!s.done && !s.na && !s.forever && s.target ? `<span class="mini-bar"><i style="width:${Math.round(s.pct * 100)}%"></i></span>` : ''}</span></button>`).join('')}</div>
     <p class="muted small">Based on Dave Ramsey's 7 Baby Steps, adapted to Sri Lanka. Targets are editable in ⚙️ below. This is a plan to follow, not financial advice.</p></section>
     <section class="card"><h2>🏅 Money badges</h2><div class="badges">${MONEY_BADGES.map(([k, e, n, f]) => { let ok = false; try { ok = f(); } catch (x) {} return `<div class="badge ${ok ? 'on' : ''}" title="${esc(n)}"><span>${ok ? e : '🔒'}</span><small>${esc(n)}</small></div>`; }).join('')}</div></section>
@@ -144,7 +147,7 @@ function money(me) {
     <div class="seg small" id="ttype"><a data-ty="expense" class="on">Spent</a><a data-ty="income">Earned</a></div>
     <div class="qrow"><input name="amt" type="number" inputmode="decimal" step="any" min="0" placeholder="Amount (LKR)" required class="amt"><input name="note" placeholder="What for?"></div>
     <div class="chips wrap" id="tcats">${EXP_CATS.map(([k, e, n], i) => `<button type="button" class="chip ${i === 1 ? 'on' : ''}" data-cat="${k}">${e} ${n}</button>`).join('')}</div>
-    <div class="row2"><input type="date" name="date" value="${m === month() ? today() : m + '-01'}"><div class="chips">${['akmal', 'jumana'].map(w => `<button type="button" class="chip ${w === me ? 'on' : ''}" data-twho="${w}">${w === me ? 'Me' : NAME[w]}</button>`).join('')}</div></div>
+    <div class="row2"><input type="date" name="date" value="${m === month() ? today() : m + '-01'}"><div class="chips">${[['akmal', 'Household'], ['jumana', 'Jumana (own)']].map(([w, l]) => `<button type="button" class="chip ${w === 'akmal' ? 'on' : ''}" data-twho="${w}">${l}</button>`).join('')}</div></div>
     <button class="btn wide">Log it 💸</button></form></section>
     <section class="card"><h2>🧮 Zero-based budget</h2>
     ${b ? `<div class="tri"><div><span class="muted small">Planned income</span><b>${lkr(planInc)}</b></div><div><span class="muted small">Given a job</span><b>${lkr(planned)}</b></div><div><span class="muted small">Left to assign</span><b class="${left === 0 ? 'pos' : left < 0 ? 'neg' : ''}">${lkr(left)}</b></div></div>
@@ -170,12 +173,13 @@ function money(me) {
     <form id="if2" class="stack add"><div class="qrow"><select name="type" class="kind">${INV_TYPES.map(x => `<option>${x}</option>`).join('')}</select><input name="name" placeholder="e.g. NDB unit trust" required></div><div class="qrow"><input name="invested" type="number" inputmode="decimal" placeholder="Put in (LKR)" required><input name="value" type="number" inputmode="decimal" placeholder="Worth now (LKR)"><button class="btn round">+</button></div></form></section>`;
   }
   const el = frame('Money', tabs + body, me);
-  moneyCheck(me);
+  if (me === 'akmal') moneyCheck(me);
+  bindHerMoney(el, me); bindCheckin(el, me);
   on(el, 'click', '[data-step]', (e, b) => { const s = babySteps().steps[+b.dataset.step - 1]; modal(`<div class="big-emoji">${s.icon}</div><h2 class="display">Step ${s.n}: ${esc(s.title)}</h2><p>${esc(s.sub)}</p>${s.target && !s.forever ? `<div class="xpbar big"><i style="width:${Math.round(s.pct * 100)}%"></i></div>` : ''}<p class="small left">${esc(s.tip)}</p>${s.n === 5 ? '<button class="btn ghost wide" data-kids>Toggle "we have children"</button>' : ''}`); const k = $('[data-kids]'); if (k) k.onclick = () => { S.set(M, 'settings', Object.assign({}, S.get(M, 'settings', {}), { kids: !mset('kids') })); closeModal(); reloadKeep(); }; });
   on(el, 'click', '[data-qm]', (e, b) => { const a = b.dataset.qm; if (a === 'efund') addToKind('emergency', 'Emergency fund'); else if (a === 'debts') go('#money?t=worth'); else if (a === 'log') go('#money?t=month'); else if (a === 'retire') numModal('Monthly retirement investing', 'EPF (8% + 12%) + ETF (3%) + any extra, per month', mset('retire') || '', v => { S.set(M, 'settings', Object.assign({}, S.get(M, 'settings', {}), { retire: v })); reloadKeep(); }); });
   const ms = $('#ms', el); if (ms) ms.onsubmit = e => { e.preventDefault(); const f = formData(e.target); S.set(M, 'settings', { starter: +f.starter || 100000, months: +f.months || 3, retire: +f.retire || 0, homeTarget: +f.homeTarget || 0, eduTarget: +f.eduTarget || 0, kids: !!f.kids }); toast('Targets saved'); reloadKeep(); };
   // month view
-  let ty = 'expense', cat = 'food', twho = me;
+  let ty = 'expense', cat = 'food', twho = 'akmal';
   const tx = $('#tx', el);
   if (tx) {
     const drawCats = () => { $('#tcats', el).innerHTML = (ty === 'income' ? INC_CATS : EXP_CATS).map(([k, e2, n], i) => `<button type="button" class="chip ${k === cat ? 'on' : ''}" data-cat="${k}">${e2} ${n}</button>`).join(''); };
