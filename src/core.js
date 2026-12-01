@@ -125,6 +125,7 @@ function award(who, key, xp, h, why, opts = {}) {
   S.put(who, 'xp', { id: key, xp, h, why, date: today() });
   if (who === S.me && !opts.quiet) {
     sfx(h >= 10 ? 'coin' : 'tick'); floatText(`+${xp} XP${h ? '  +' + h + ' 💗' : ''}${combo >= 3 ? '  ×' + combo + ' combo!' : ''}`, opts.x, opts.y);
+    setTimeout(() => checkOvertake(who), 700);
     const after = LV(xpOf(who)), cAfter = LV(coupleXP(), 150);
     if (cAfter > cBefore) setTimeout(() => levelUp(cAfter, true), 500);
     else if (after > before) setTimeout(() => levelUp(after, false), 500);
@@ -171,7 +172,7 @@ function plantSVG(l, size = 120) {
 const avatar = (who, sz = 34) => `<span class="av av-${who}" style="width:${sz}px;height:${sz}px;font-size:${sz * .45}px">${who === 'akmal' ? 'A' : 'J'}</span>`;
 
 // ---------- layout ----------
-const TABS = [['home', '🏠', 'Home'], ['plan', '✅', 'Plan'], ['habits', '🔥', 'Habits'], ['money', '💰', 'Money'], ['us', '💞', 'Us'], ['coach', '✨', 'Coach']];
+const TABS = [['home', '🏠', 'Home'], ['plan', '✅', 'Tasks'], ['habits', '🔥', 'Habits'], ['money', '💰', 'Money'], ['us', '💞', 'Us'], ['coach', '✨', 'Coach']];
 function nav() {
   const cur = { feedback: 'us', week: 'plan', more: 'home', shop: 'home', tutor: 'home', career: 'home', income: 'money', settings: 'home', plants: 'more' }[view] || view;
   return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}</span><span>${l}</span></a>`).join('') + '</nav>';
@@ -182,7 +183,8 @@ function syncLine() {
   return '';
 }
 function hud(me) {
-  return `<a href="#us?t=rewards" class="pill gold" title="Your hearts">💗 ${heartsOf(me)}</a><a href="#home" class="pill" title="Your streak">🔥 ${myStreak(me)}</a><a href="#more" class="pill" aria-label="More">☰</a>`;
+  const x = xpOf(me), l = LV(x), p = Math.round((x - lvFloor(l)) / (lvFloor(l + 1) - lvFloor(l)) * 100);
+  return `<a href="#more" class="lvl"><b>Lv ${l}</b><span class="bar"><i style="width:${p}%"></i></span></a><a href="#us?t=rewards" class="pill gold" title="Your hearts">💗 ${heartsOf(me)}</a><a href="#more" class="pill" aria-label="More">☰</a>`;
 }
 const BACK = { tutor: '#more', career: '#more', income: '#more', shop: '#more', settings: '#more', plants: '#more' };
 function frame(title, body, me, opts = {}) {

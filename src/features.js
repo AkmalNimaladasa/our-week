@@ -194,15 +194,17 @@ function home(me) {
   <ul class="tasks">${mine.slice(0, 5).map(t => taskRow(t, me)).join('') || `<li class="muted">${doneToday.length ? '🎉 All clear for today.' : 'Nothing due. Add something below or ask the ✨ Coach to plan your day.'}</li>`}</ul>
   ${mine.length > 5 ? `<a href="#plan" class="muted small">+ ${mine.length - 5} more</a>` : ''}${doneToday.length ? `<p class="muted small">✓ ${doneToday.length} done today</p>` : ''}
   ${qaForm(me, true)}</section>
+  ${raceCard(me)}
   ${(() => { const th = S.list('shared', 'plants').filter(p => plantDue(p) <= 0).length, bs = babySteps().cur; return `<div class="duo"><a href="#money" class="card mini-card"><span class="big-emoji sm">${bs.icon}</span><div><b>Baby Step ${bs.n}</b><div class="muted small">${bs.forever ? 'Build wealth' : Math.round(bs.pct * 100) + '% there'}</div></div></a><a href="#plants" class="card mini-card"><span class="big-emoji sm">🌿</span><div><b>Plants</b><div class="muted small">${th ? '💧 ' + th + ' thirsty' : 'All happy'}</div></div></a></div>`; })()}
   <section class="card partner"><div>${avatar(you, 40)}</div><div><b>${NAME[you]} today</b><div class="muted small">✓ ${yourDone} tasks done · ${yourOpen} left · ${yourHab.length ? `${yourHabDone}/${yourHab.length} habits` : 'no habits yet'}</div></div>
-  <button class="btn sm" data-cheer>💗 Cheer</button></section>
+  <div class="stack" style="gap:6px"><button class="btn sm" data-cheer>💗 Cheer</button><button class="btn sm ghost" data-tease>😏 Tease</button></div></section>
   ${up ? `<a href="#us?t=dates" class="card countdown"><span class="big-emoji">${esc(up.emoji || '📅')}</span><div><b>${esc(up.title)}</b><div class="muted small">${daysUntil(up.next) === 0 ? 'Today! 🎉' : `in ${daysUntil(up.next)} days · ${fmtDate(up.next)}`}</div></div></a>`
     : `<a href="#us?t=dates" class="card countdown"><span class="big-emoji">💍</span><div><b>Add your wedding anniversary</b><div class="muted small">So we never miss it</div></div></a>`}
   `, me);
   bindTasks(el, me); quickAdd(el, me, today());
   on(el, 'click', '[data-hab]', (e, b) => { if (b.dataset.busy) return; b.dataset.busy = '1'; b.classList.add('pop'); toggleHabit(b.dataset.hab, me, e); setTimeout(reloadKeep, 260); });
   on(el, 'click', '[data-cheer]', () => { S.put('shared', 'love', { from: me, to: you, text: pickDay(['You\'re doing amazing today 💗', 'Proud of you! 🌸', 'Sending you a big hug 🤗', 'Keep going, my love ✨', 'You make every day better 💕'], me + Date.now()), date: today(), seen: false }); award(me, 'cheer|' + today(), 3, 1, 'Cheered ' + NAME[you]); burst(25); toast('Cheer sent to ' + NAME[you] + ' 💗'); });
+  on(el, 'click', '[data-tease]', () => { const r = race(); const msg = r.lead === me ? pickDay([`👑 Still winning. Just saying.`, `Catch me if you can 😏`, `${r.gap} XP lead. Your move 💅`], 'tz' + Date.now()) : pickDay([`I'm coming for that crown 👀`, `Enjoy the lead while it lasts 😏`, `Watch me tick off everything today 💪`], 'tz' + Date.now()); S.put('shared', 'love', { from: me, to: you, text: msg, date: today(), seen: false }); sfx('pop'); toast('Tease sent 😏'); });
   on(el, 'click', '[data-seen]', () => {
     sfx('love'); burst(40);
     modal(`<div class="big-emoji">💌</div>${unseen.map(n => `<div class="lovenote"><p>${esc(n.text)}</p><div class="muted small">— ${NAME[n.from]}, ${fmtDate(n.date)}</div></div>`).join('')}`, 'love');
@@ -218,7 +220,7 @@ function plan(me) {
   const open = openTasks(filt).sort(sortTasks);
   const done = tasks().filter(t => t.done && filt(t) && daysUntil(t.doneAt || '2000-01-01') > -3).sort((a, b) => b.u - a.u).slice(0, 8);
   const groups = BUCKETS.map(b => [b, open.filter(t => bucket(t) === b)]).filter(([, xs]) => xs.length);
-  const el = frame('Plan', `
+  const el = frame('Tasks', `
   ${seg([['#plan', 'Tasks'], ['#week', 'Week']], '#plan')}
   ${qaForm(me)}
   <div class="seg small">${[['mine', 'Mine'], ['partner', NAME[other(me)] + "'s"], ['all', 'Everything']].map(([k, l]) => `<a href="#plan?f=${k}" class="${f === k ? 'on' : ''}">${l}</a>`).join('')}</div>
@@ -348,9 +350,10 @@ function more(me) {
   const log = S.list(me, 'xp').sort((a, b) => b.u - a.u).slice(0, 8);
   const el = frame('More', `
   <section class="card stats"><div>${avatar(me, 44)}<b>${NAME[me]}</b><span class="muted small">Level ${lv} · ${mx} XP · 🔥 ${myStreak(me)}</span></div><div>${avatar(you, 44)}<b>${NAME[you]}</b><span class="muted small">Level ${LV(yx)} · ${yx} XP · 🔥 ${myStreak(you)}</span></div></section>
+  ${(() => { const t = trophies(); return `<section class="card center"><h2 style="justify-content:center">🏆 Trophy cabinet</h2><div class="vs"><div class="side">${avatar('akmal', 36)}<b>${t.akmal}</b></div><div class="vsmid">weeks won</div><div class="side">${avatar('jumana', 36)}<b>${t.jumana}</b></div></div>${t.weeks.slice(0, 6).map(w => `<div class="small muted">${fmtDate(w.ws)}: Akmal ${w.a} · Jumana ${w.j} ${w.w === 'tie' ? '🤝' : w.w === 'akmal' ? '→ 🏆 A' : '→ 🏆 J'}</div>`).join('') || '<p class="muted small">Your first trophy is won on Sunday night.</p>'}</section>`; })()}
   <ul class="list menu">
   <li><a href="#plants">🌿 Plants (grow anything)</a></li><li><a href="#money">💰 Money &amp; Baby Steps</a></li><li><a href="#shop">🛒 Shopping &amp; meals</a></li><li><a href="#week">🗓️ Week timetable</a></li>
-  <li><a href="#tutor">🎓 Tutoring (Jumana)</a></li><li><a href="#career">🧪 Career decision (BioLoom)</a></li>
+  <li><a href="#tutor">🎓 Tutoring (Jumana)</a></li><li><a href="#career">🧪 Career: BioLoom internship?</a></li>
   <li><a href="#income">💰 Income pipeline (Akmal)</a></li><li><a href="#settings">⚙️ Settings</a></li></ul>
   ${log.length ? `<section><h2>Recent rewards</h2><ul class="list small">${log.map(x => `<li>${esc(x.why || '')}<span class="tag">+${x.xp} XP${x.h ? ' · ' + x.h + '💗' : ''}</span></li>`).join('')}</ul></section>` : ''}`, me);
 }
@@ -363,7 +366,7 @@ function settings(me) {
   <button class="btn ghost" data-sync>Sync now</button> <button class="btn ghost" data-export>Download a backup</button></section>
   <section><h2>✨ Free AI coach (Groq)</h2><p class="muted small">${key ? '✓ A free Groq key is saved for both of you. The coach is free.' : 'Paste a free key from console.groq.com → API Keys. It is shared privately with ' + NAME[other(me)] + ' so the coach is free for both of you.'}</p>
   <form id="gk" class="qrow"><input name="k" type="password" autocomplete="off" placeholder="${key ? 'Replace key (gsk_…)' : 'gsk_…'}" required><button class="btn sm">Save</button></form>${key ? '<p class="small"><a href="#settings" data-gkdel>Remove key</a></p>' : ''}</section>
-  <section><h2>Theme</h2><div class="seg">${['auto', 'light', 'dark'].map(t => `<button data-theme="${t}" class="${(localStorage.getItem('ow.theme') || 'auto') === t ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
+  <section><h2>Theme</h2><div class="seg">${[['game', '🎮 Game (dark)'], ['light', '☀️ Light']].map(([t, l]) => `<button data-theme="${t}" class="${(localStorage.getItem('ow.theme') || 'game') === t ? 'on' : ''}">${l}</button>`).join('')}</div>
   <label class="chk"><input type="checkbox" id="mute" ${localStorage.getItem('ow.mute') === '1' ? 'checked' : ''}> Mute sounds</label>
   <label>Sound volume<input type="range" id="vol" min="0.2" max="1.6" step="0.1" value="${localStorage.getItem('ow.vol') || 1}"></label>
   <label class="chk"><input type="checkbox" id="hap" ${localStorage.getItem('ow.haptic') === '0' ? '' : 'checked'}> Vibration</label>

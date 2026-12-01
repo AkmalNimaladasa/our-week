@@ -3,7 +3,7 @@ function week(me) {
   const who = param('who') || me;
   const l = load(who);
   const dl = S.list('shared', 'deadlines').sort((a, b) => a.date.localeCompare(b.date));
-  const el = frame('Plan', `
+  const el = frame('Tasks', `
   ${seg([['#plan', 'Tasks'], ['#week', 'Week']], '#week')}
   <div class="seg">${['jumana', 'akmal'].map(p => `<button data-who="${p}" class="${p === who ? 'on' : ''}">${NAME[p]}</button>`).join('')}</div>
   ${meter(l)}

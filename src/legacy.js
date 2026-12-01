@@ -49,76 +49,24 @@ function tutor(me) {
   $('#rf', el).onsubmit = e => { e.preventDefault(); const v = +formData(e.target).rate; if (v > 0) { S.set('jumana', 'rate', v); toast('Default rate ' + lkr(v)); reload(); } };
 }
 
-// ---------- CAREER ROI (Jumana) ----------
-const ROI_DEF = { fee: '', weeks: 13, hours: 8, travel: 1500, lostSessions: 0, salary: 80000, monthsSooner: 1, uplift: 0, hourValue: 700 };
-const CRIT = [
-  ['cv', 'CV and job prospects', 3], ['lab', 'Hands-on lab skills (she only gets practicals at ICBT)', 3], ['exam', 'Exam results stay safe', 3],
-  ['rest', 'Rest, health and family time', 3], ['money', 'Money (fees, travel, lost tutoring)', 2], ['joy', 'She actually wants to do it', 2]
+// ---------- CAREER (simple): 3 honest questions → a clear answer ----------
+const CAREER_Q = [
+  ['time', 'Can she free up Sundays for 3 months without dropping rest, cooking or study?', 'Sunday at BioLoom = 7 working days a week.'],
+  ['money', 'Is the fee (once known) affordable without stress?', 'Fee isn\'t published. Ask BioLoom.'],
+  ['want', 'Does she actually want hands-on lab experience now?', 'Lab skills + a mentor reference help for lab jobs later.']
 ];
-const OPTS = [['do', 'Do the Sunday internship now'], ['keep', 'Keep Sundays free'], ['later', 'Do it after exams / next intake']];
 function career(me) {
-  const v = Object.assign({}, ROI_DEF, S.get('jumana', 'roi', {}));
-  const sc = S.get('jumana', 'roiScores', {});
-  const w = S.get('jumana', 'roiWeights', {});
-  const rate = +S.get('jumana', 'rate', 700);
-  const fee = +v.fee || 0, wk = +v.weeks || 0;
-  const cost = fee + wk * (+v.travel || 0) + wk * (+v.lostSessions || 0) * rate;
-  const timeH = wk * (+v.hours || 0), timeVal = timeH * (+v.hourValue || 0);
-  const benefit = (+v.monthsSooner || 0) * (+v.salary || 0) + (+v.uplift || 0) / 100 * (+v.salary || 0) * 12;
-  const roi = cost > 0 ? Math.round((benefit - cost) / cost * 100) : null;
-  const roiT = cost + timeVal > 0 ? Math.round((benefit - cost - timeVal) / (cost + timeVal) * 100) : null;
-  const now = load('jumana'), withI = load('jumana', (+v.hours || 0) * 60);
-  const totals = OPTS.map(([k]) => CRIT.reduce((a, [c, , dw]) => a + (+((sc[k] || {})[c]) || 0) * (w[c] != null ? +w[c] : dw), 0));
-  const maxT = CRIT.reduce((a, [c, , dw]) => a + 5 * (w[c] != null ? +w[c] : dw), 0);
-  const best = totals.some(x => x) ? OPTS[totals.indexOf(Math.max(...totals))][1] : '';
-  const num = (k, label, hint) => `<label>${label}<input type="number" name="${k}" value="${esc(v[k])}" min="0" step="any">${hint ? `<span class="muted small">${hint}</span>` : ''}</label>`;
-  const el = frame('Career decision', `
-  <section><h2>The question</h2><p>Should Jumana spend Sundays on BioLoom Islands' <b>Molecular Diagnostics &amp; Laboratory</b> internship while studying Biomedical Science at ICBT?</p></section>
-
-  <section><h2>What we found</h2><ul class="facts">
-  <li>Sunday pathway: <b>Sundays for 3 months</b>, lab sessions on-site. Covers PCR, recombinant DNA, gel electrophoresis, lab data and QC/QA, SOP writing and lab documentation. <a href="https://internships.bioloomislands.com/#sunday-pathway" target="_blank" rel="noopener">Source</a></li>
-  <li>Every pathway has 1 mentor per 3–5 interns, monthly one-to-ones, a completion certificate and a mentor evaluation report. Current intake: December 2026.</li>
-  <li>Other options there: a Saturday pathway (synthetic biology design, can be online, but she works Saturday mornings) and a Mon–Fri full internship (clashes with work).</li>
-  <li>The company is young: founded 2024–25, 1–10 staff, first intern cohort in March 2026. It's a real lab, but the certificate isn't widely known yet. <a href="https://www.linkedin.com/company/bioloom-islands" target="_blank" rel="noopener">LinkedIn</a></li>
-  <li><b>The fee and whether there's any stipend aren't published.</b> Enter it below once you know it.</li>
-  <li>Biomedical scientist pay in Sri Lanka: about LKR 60k–90k a month at entry level (<a href="https://www.paths.lk/career-paths/biomedical-scientist" target="_blank" rel="noopener">paths.lk</a>) or LKR 80k–130k (<a href="https://www.salarylk.com/biomedical-scientist-salary-in-sri-lanka/" target="_blank" rel="noopener">SalaryLK</a>). These are estimates from career sites, not official figures. paths.lk also lists SLMC registration and an internship during the degree as expected for hospital lab jobs.</li>
-  </ul></section>
-
-  <section><h2>Time impact</h2>
-  <p>Now: ${meter(now)}</p><p>With the internship (+${v.hours}h every Sunday for ${wk} weeks):</p>${meter(withI)}
-  ${withI.restDays === 0 ? '<p class="warn">She would work 7 days a week for 3 months. That is the biggest risk. Something else (cooking, a tutoring slot, Sunday chores) has to come off her plate.</p>' : ''}</section>
-
-  <section><h2>Money ROI</h2><form id="roi" class="grid">
-  ${num('fee', 'Programme fee (LKR)', 'Not published. Ask BioLoom.')}${num('weeks', 'Weeks')}${num('hours', 'Hours per Sunday incl. travel')}${num('travel', 'Travel + food per Sunday (LKR)')}
-  ${num('lostSessions', 'Tutoring sessions lost per Sunday', 'At ' + lkr(rate) + ' each')}${num('salary', 'Expected first salary (LKR/month)')}
-  ${num('monthsSooner', 'Months sooner she gets a lab job because of it', 'Your best guess')}${num('uplift', 'Higher starting pay because of it (%)', 'Your best guess')}
-  ${num('hourValue', 'What one hour of her time is worth (LKR)', 'Default = one tutoring session')}
-  </form>
-  <div class="roi"><div><span class="muted small">Cash cost</span><b>${lkr(cost)}</b></div><div><span class="muted small">Time</span><b>${timeH}h ≈ ${lkr(timeVal)}</b></div><div><span class="muted small">Estimated gain</span><b>${lkr(benefit)}</b></div>
-  <div><span class="muted small">ROI on cash</span><b class="${roi == null ? '' : roi >= 0 ? 'pos' : 'neg'}">${roi == null ? (fee ? '—' : 'add the fee') : roi + '%'}</b></div><div><span class="muted small">ROI incl. her time</span><b class="${roiT == null ? '' : roiT >= 0 ? 'pos' : 'neg'}">${roiT == null ? '—' : roiT + '%'}</b></div></div>
-  <p class="muted small">The gain is only as good as the two guesses above. Set them to 0 if you think the internship won't change her job prospects. The ROI then shows the pure cost.</p></section>
-
-  <section><h2>Score the options (1–5)</h2><p class="muted small">Score each option on each point. Change the weight (0–5) if a point matters more to her.</p>
-  <div class="matrix"><table><thead><tr><th></th><th>Weight</th>${OPTS.map(o => `<th>${o[1]}</th>`).join('')}</tr></thead><tbody>
-  ${CRIT.map(([c, lab, dw]) => `<tr><td>${lab}</td><td><input class="n" data-w="${c}" type="number" min="0" max="5" value="${w[c] != null ? w[c] : dw}"></td>${OPTS.map(([k]) => `<td><input class="n" data-s="${k}|${c}" type="number" min="1" max="5" value="${(sc[k] || {})[c] || ''}"></td>`).join('')}</tr>`).join('')}
-  <tr class="tot"><td>Total</td><td>/ ${maxT}</td>${totals.map(t => `<td><b>${t}</b></td>`).join('')}</tr></tbody></table></div>
-  ${best ? `<p>Highest score: <b>${esc(best)}</b></p>` : ''}</section>
-
-  <section><h2>Things to find out</h2><ul class="list check">${[
-    'What is the fee for the Sunday pathway? Any stipend, discount or payment plan?',
-    'Exact Sunday hours and lab location (travel time from home)?',
-    'Can she miss a Sunday near ICBT exams or practicals and make it up later?',
-    'Is the next Sunday intake after December 2026? When?',
-    'Will ICBT accept it as placement or work experience? (Ask ICBT too.)',
-    'What have past interns done after finishing (jobs, references, publications)?'
-  ].map((q, i) => `<li><label class="chk"><input type="checkbox" data-q="${i}" ${S.get('jumana', 'roiQ' + i, false) ? 'checked' : ''}> ${q}</label></li>`).join('')}</ul>
-  </section>
-  <section><h2>Notes</h2><textarea id="notes" rows="4" placeholder="What she's thinking">${esc(S.get('jumana', 'roiNotes', ''))}</textarea></section>`, me);
-  $('#roi', el).addEventListener('change', e => { const f = formData(e.currentTarget); Object.keys(f).forEach(k => { f[k] = f[k] === '' ? '' : +f[k]; }); S.set('jumana', 'roi', f); reloadKeep(); });
-  on(el, 'change', '[data-s]', (e, t) => { const [k, c] = t.dataset.s.split('|'); const all = S.get('jumana', 'roiScores', {}); all[k] = Object.assign({}, all[k], { [c]: Math.max(1, Math.min(5, +t.value || 0)) || '' }); S.set('jumana', 'roiScores', all); reloadKeep(); });
-  on(el, 'change', '[data-w]', (e, t) => { const all = S.get('jumana', 'roiWeights', {}); all[t.dataset.w] = Math.max(0, Math.min(5, +t.value || 0)); S.set('jumana', 'roiWeights', all); reloadKeep(); });
-  on(el, 'change', '[data-q]', (e, t) => S.set('jumana', 'roiQ' + t.dataset.q, t.checked));
-  $('#notes', el).addEventListener('change', e => S.set('jumana', 'roiNotes', e.target.value));
+  const a = S.get('jumana', 'career2', {});
+  const yes = CAREER_Q.filter(([k]) => a[k] === 'y').length, answered = CAREER_Q.filter(([k]) => a[k]).length;
+  const verdict = answered < 3 ? null : yes === 3 ? ['🟢', 'Go for it', 'All three are a yes. Apply, and block Sundays in the Week plan.'] : yes === 2 ? ['🟡', 'Maybe later', 'Close. Fix the "no" first, or wait for the next intake after exams.'] : ['🔵', 'Not now', 'Keep Sundays free for rest. Your degree comes first. The door stays open.'];
+  const el = frame('Career', `
+  <section class="card hero"><div class="big-emoji">🧪</div><h2 class="display" style="font-size:20px;text-transform:none;letter-spacing:0;color:var(--fg)">BioLoom Sunday internship?</h2>
+  <p class="small">Molecular Diagnostics lab: every Sunday for 3 months (PCR, cloning, lab QC). <a href="https://internships.bioloomislands.com/#sunday-pathway" target="_blank" rel="noopener">Details</a></p></section>
+  ${CAREER_Q.map(([k, q, hint]) => `<section class="card"><p><b>${q}</b></p><p class="muted small">${hint}</p><div class="row2"><button class="btn ${a[k] === 'y' ? '' : 'ghost'}" data-c="${k}|y">Yes</button><button class="btn ${a[k] === 'n' ? '' : 'ghost'}" data-c="${k}|n">No</button></div></section>`).join('')}
+  ${verdict ? `<section class="card center verdict"><div class="big-emoji">${verdict[0]}</div><div class="display big">${verdict[1]}</div><p>${verdict[2]}</p></section>` : `<p class="muted small center">Answer all 3 to see the answer.</p>`}
+  <button class="btn ghost wide" data-cask>✨ Talk it through with the coach</button>`, me);
+  on(el, 'click', '[data-c]', (e, b) => { const [k, v] = b.dataset.c.split('|'); const n = Object.assign({}, S.get('jumana', 'career2', {}), { [k]: v }); S.set('jumana', 'career2', n); sfx('tick'); if (CAREER_Q.every(([q]) => n[q])) { award(me, 'career|decided', 20, 5, 'Made a career decision', { quiet: true }); burst(40); } reloadKeep(); });
+  on(el, 'click', '[data-cask]', () => coachSend('Help me think through the BioLoom Sunday internship decision in a few simple questions.'));
 }
 function reloadKeep() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 

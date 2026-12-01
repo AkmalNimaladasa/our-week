@@ -233,3 +233,72 @@ details{margin-top:18px}summary{cursor:pointer;color:var(--acc);margin-bottom:10
 .center-chips{justify-content:center}
 .inl{display:inline-block;width:60px;padding:4px 6px}
 input[type=range]{padding:0;accent-color:var(--acc)}
+
+/* ===== v4: Learnify-style game skin (default dark navy; .light keeps the soft purple) ===== */
+:root{--bg:#140f34;--fg:#ffffff;--mut:#b5aee6;--line:#0d0a2b;--card:#251c63;--acc:#ce82ff;--acc2:#9a4fd0;--gold:#ffc800;--ok:#58cc02;--bad:#ff4b4b;--in:#1e1650;--sh:0 5px 0 #0d0a2b88;--grad:linear-gradient(160deg,#a855f7,#7c3aed);--btnsh:#5b21b6;--blue:#1cb0f6;--pink:#ff6b9a}
+.light{--bg:#f6f2ff;--fg:#1e1533;--mut:#76698f;--line:#d9ccf5;--card:#ffffff;--acc:#7c3aed;--acc2:#c4a5ff;--in:#fff;--sh:0 5px 0 #d9ccf5}
+body{font-family:"Fredoka Variable",Fredoka,"Nunito Variable",system-ui,sans-serif;background:radial-gradient(1200px 600px at 20% -10%,#3b2a9a 0,transparent 60%),radial-gradient(900px 500px at 110% 30%,#7c3aed40 0,transparent 60%),var(--bg);background-attachment:fixed;min-height:100vh}
+.light body,body.light{background:var(--bg)}
+.top{background:linear-gradient(var(--bg) 78%,transparent);padding-bottom:12px}
+.top h1{font-size:24px}
+.lvl{flex:1;min-width:70px;max-width:130px;display:flex;flex-direction:column;color:var(--mut);font-size:12px;font-weight:700}
+.lvl .bar{height:11px;background:#0d0a2b;border-radius:9px;overflow:hidden;margin-top:2px;border:2px solid #0d0a2b}
+.lvl .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#ff9600);border-radius:9px;transition:width .6s}
+.hud{align-items:center;flex:1;justify-content:flex-end}
+.pill{border:3px solid var(--line);box-shadow:none;background:var(--card);font-weight:700}
+.card,.menu,.pcard,.fbcard,.lovenote,.day{border:3px solid var(--line);box-shadow:var(--sh);border-radius:20px}
+.card{background:var(--card)}
+h2{color:var(--mut);font-weight:700;letter-spacing:.05em}
+.btn{border:3px solid var(--line);border-radius:16px;font-weight:700;text-shadow:0 2px 0 #0003;box-shadow:0 5px 0 var(--btnsh),inset 0 3px 0 #ffffff40;background:var(--grad)}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 var(--btnsh)}
+.btn.ghost{background:var(--card);color:var(--fg);box-shadow:0 5px 0 var(--line);text-shadow:none}
+.btn.round{border-width:3px}
+.tick{border-width:3px;width:32px;height:32px}
+.task.done .tick{background:var(--ok);border-color:#3f9a00}
+.chip{border:3px solid var(--line);background:var(--card);color:var(--fg);font-weight:600}
+.chip.on{background:var(--acc2);border-color:var(--line);color:#fff}
+.seg{border:3px solid var(--line);background:var(--card)}
+.seg .on{background:var(--grad)}
+input,select,textarea{border:3px solid var(--line);background:var(--in);color:var(--fg)}
+.tabs{background:var(--card);border-top:3px solid var(--line)}
+.tabs a{font-weight:700}
+.tabs a.on{color:var(--gold)}
+.hero,.couple,.qcard{background:linear-gradient(160deg,#3b2a9a,#7c3aed)!important;color:#fff}
+.hero .muted,.couple .muted,.qcard .muted{color:#e9ddff}
+.light .hero,.light .couple,.light .qcard{background:linear-gradient(160deg,#ede4ff,#fbe9ff)!important;color:var(--fg)}
+.light .hero .muted,.light .couple .muted,.light .qcard .muted{color:var(--mut)}
+.xpbar{background:#0d0a2b;border:2px solid #0d0a2b;height:13px}.xpbar i{background:linear-gradient(90deg,var(--gold),#ff9600)}
+.mini-bar{background:#0d0a2b}.light .mini-bar,.light .xpbar{background:var(--line);border-color:var(--line)}
+.ans{background:#1e1650}.light .ans{background:var(--bg)}
+.tag{background:#0006;color:#fff}.light .tag{background:var(--bg);color:var(--mut)}
+.hab{background:var(--card);border-color:var(--acc2)}
+.coupon{background:var(--card);border-color:var(--acc2)}
+.badge{background:#1e1650}.light .badge{background:var(--bg)}
+.nb{border-color:var(--line);background:var(--card)}
+.node.done .nb{background:var(--ok);border-color:#3f9a00}
+.msg.ai{background:var(--card);border:3px solid var(--line)}
+.sheet{background:var(--card);border:3px solid var(--line);border-bottom:0}
+.toast{background:#fff;color:#140f34}
+.floatxp{color:var(--gold);text-shadow:0 3px 0 #0d0a2b}
+.duo .mini-card:first-child{background:linear-gradient(160deg,#16a37f,#7b2fc4);color:#fff}.duo .mini-card:last-child{background:linear-gradient(160deg,#2b6cff,#5b2bd6);color:#fff}
+.duo .mini-card .muted{color:#ffffffcc}
+.countdown{background:linear-gradient(160deg,#e0457b,#7b2fc4);color:#fff}.countdown .muted{color:#ffffffcc}
+/* rivalry */
+.race{background:linear-gradient(160deg,#1e1650,#3b2a9a);color:#fff}.light .race{background:linear-gradient(160deg,#ffffff,#f1e8ff);color:var(--fg)}
+.vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:10px 0 6px}
+.side{display:flex;flex-direction:column;align-items:center;gap:2px;transition:transform .3s}
+.side b{font-size:28px;line-height:1}.side.win{transform:scale(1.08)}.side.win b{color:var(--gold)}
+.vsmid{font-weight:700;font-size:15px;color:var(--mut);background:#0d0a2b;border-radius:999px;padding:4px 10px}
+.light .vsmid{background:var(--bg)}
+.tug{position:relative;display:flex;height:18px;border-radius:12px;overflow:visible;border:3px solid var(--line);background:#0d0a2b}
+.tug i{display:block;height:100%;transition:width .8s cubic-bezier(.2,.9,.3,1.2)}
+.tug .ta{background:linear-gradient(90deg,#1cb0f6,#4f8cff);border-radius:9px 0 0 9px}.tug .tj{background:linear-gradient(90deg,#ff6b9a,#ff9f6b);border-radius:0 9px 9px 0}
+.knot{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:22px;transition:left .8s cubic-bezier(.2,.9,.3,1.2);filter:drop-shadow(0 2px 0 #0d0a2b)}
+.bigtoast{position:fixed;left:50%;top:28%;transform:translate(-50%,-50%);z-index:45;background:var(--gold);color:#3a2600;font-weight:700;font-size:22px;padding:14px 22px;border-radius:20px;border:3px solid #0d0a2b;box-shadow:0 6px 0 #d99a00;animation:popin .4s cubic-bezier(.2,.9,.3,1.4);white-space:nowrap}
+@keyframes popin{from{transform:translate(-50%,-50%) scale(.3);opacity:0}}
+.verdict{border-color:var(--gold)}
+/* v4 contrast fixes */
+.lvl .bar{background:#3a3270;border-color:#3a3270}
+.rbg{stroke:#3a3270}.light .rbg{stroke:var(--line)}
+.sync .warn{color:#ffb4b4!important}.light .sync .warn{color:var(--bad)!important}
+.couple .ci .muted.small{white-space:normal}

@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 V=$(date +%s)
 {
   printf '/* Our Week (built %s). Edit src/*.js, then run sh build.sh */\n(() => {\n' "$V"
-  cat src/core.js src/legacy.js src/week.js src/features.js src/money.js src/plants.js src/feedback.js src/coach.js
+  cat src/core.js src/rivalry.js src/legacy.js src/week.js src/features.js src/money.js src/plants.js src/feedback.js src/coach.js
   printf '\n})();\n'
 } > js/app.js
 node --check js/app.js

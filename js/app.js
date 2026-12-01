@@ -1,4 +1,4 @@
-/* Our Week (built 1796117343). Edit src/*.js, then run sh build.sh */
+/* Our Week (built 1796118110). Edit src/*.js, then run sh build.sh */
 (() => {
 /* Our Week v2 — core: helpers, game engine, celebrations, layout. Concatenated by build.sh into js/app.js. */
 'use strict';
@@ -127,6 +127,7 @@ function award(who, key, xp, h, why, opts = {}) {
   S.put(who, 'xp', { id: key, xp, h, why, date: today() });
   if (who === S.me && !opts.quiet) {
     sfx(h >= 10 ? 'coin' : 'tick'); floatText(`+${xp} XP${h ? '  +' + h + ' 💗' : ''}${combo >= 3 ? '  ×' + combo + ' combo!' : ''}`, opts.x, opts.y);
+    setTimeout(() => checkOvertake(who), 700);
     const after = LV(xpOf(who)), cAfter = LV(coupleXP(), 150);
     if (cAfter > cBefore) setTimeout(() => levelUp(cAfter, true), 500);
     else if (after > before) setTimeout(() => levelUp(after, false), 500);
@@ -173,7 +174,7 @@ function plantSVG(l, size = 120) {
 const avatar = (who, sz = 34) => `<span class="av av-${who}" style="width:${sz}px;height:${sz}px;font-size:${sz * .45}px">${who === 'akmal' ? 'A' : 'J'}</span>`;
 
 // ---------- layout ----------
-const TABS = [['home', '🏠', 'Home'], ['plan', '✅', 'Plan'], ['habits', '🔥', 'Habits'], ['money', '💰', 'Money'], ['us', '💞', 'Us'], ['coach', '✨', 'Coach']];
+const TABS = [['home', '🏠', 'Home'], ['plan', '✅', 'Tasks'], ['habits', '🔥', 'Habits'], ['money', '💰', 'Money'], ['us', '💞', 'Us'], ['coach', '✨', 'Coach']];
 function nav() {
   const cur = { feedback: 'us', week: 'plan', more: 'home', shop: 'home', tutor: 'home', career: 'home', income: 'money', settings: 'home', plants: 'more' }[view] || view;
   return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}</span><span>${l}</span></a>`).join('') + '</nav>';
@@ -184,7 +185,8 @@ function syncLine() {
   return '';
 }
 function hud(me) {
-  return `<a href="#us?t=rewards" class="pill gold" title="Your hearts">💗 ${heartsOf(me)}</a><a href="#home" class="pill" title="Your streak">🔥 ${myStreak(me)}</a><a href="#more" class="pill" aria-label="More">☰</a>`;
+  const x = xpOf(me), l = LV(x), p = Math.round((x - lvFloor(l)) / (lvFloor(l + 1) - lvFloor(l)) * 100);
+  return `<a href="#more" class="lvl"><b>Lv ${l}</b><span class="bar"><i style="width:${p}%"></i></span></a><a href="#us?t=rewards" class="pill gold" title="Your hearts">💗 ${heartsOf(me)}</a><a href="#more" class="pill" aria-label="More">☰</a>`;
 }
 const BACK = { tutor: '#more', career: '#more', income: '#more', shop: '#more', settings: '#more', plants: '#more' };
 function frame(title, body, me, opts = {}) {
@@ -238,6 +240,67 @@ function seed() {
   if (lk && !S.get('shared', 'groqKey', '')) S.set('shared', 'groqKey', lk);
   if (lk) localStorage.removeItem('ow.groq');
 }
+
+// ---------- RIVALRY: Akmal vs Jumana weekly XP race ----------
+function weekStart(d) { const x = parseD(d || today()); x.setDate(x.getDate() - dow(x)); return iso(x); }
+function xpBetween(who, from, to) { return S.list(who, 'xp').filter(x => x.date >= from && x.date <= to).reduce((a, x) => a + (+x.xp || 0), 0); }
+function weekXP(who, ws) { ws = ws || weekStart(); return xpBetween(who, ws, addDays(ws, 6)); }
+function todayXP(who) { return xpBetween(who, today(), today()); }
+function race() {
+  const a = weekXP('akmal'), j = weekXP('jumana'), tot = a + j;
+  const lead = a === j ? null : a > j ? 'akmal' : 'jumana';
+  return { a, j, lead, gap: Math.abs(a - j), pctA: tot ? Math.round(a / tot * 100) : 50 };
+}
+// past weeks → trophies (computed, so nothing to claim or lose)
+function trophies() {
+  const out = { akmal: 0, jumana: 0, tie: 0, weeks: [] };
+  let ws = addDays(weekStart(), -7);
+  for (let i = 0; i < 52; i++) {
+    const a = weekXP('akmal', ws), j = weekXP('jumana', ws);
+    if (a + j === 0) { if (i > 4) break; ws = addDays(ws, -7); continue; }
+    const w = a === j ? 'tie' : a > j ? 'akmal' : 'jumana'; out[w]++; out.weeks.push({ ws, a, j, w });
+    ws = addDays(ws, -7);
+  }
+  return out;
+}
+function raceCard(me) {
+  const r = race(), you = other(me), t = trophies();
+  const mine = me === 'akmal' ? r.a : r.j, theirs = me === 'akmal' ? r.j : r.a;
+  const msg = !r.lead ? (mine ? "Neck and neck! 🤝" : 'New week, fresh race 🏁')
+    : r.lead === me ? pickDay([`You're ahead by ${r.gap} XP 😎`, `Leading by ${r.gap}! Keep it up 🔥`, `${NAME[you]} is ${r.gap} XP behind 👀`], 'lead' + r.gap)
+    : pickDay([`${NAME[you]} leads by ${r.gap}. Catch up! 💪`, `Only ${r.gap} XP to take the lead 🏃`, `${r.gap} XP behind. One task flips it?`], 'behind' + r.gap);
+  const daysLeft = 6 - dow(new Date());
+  return `<section class="card race">
+  <div class="row-between"><h2 style="margin:0">⚔️ This week's race</h2><span class="tag">${daysLeft ? daysLeft + ' days left' : 'Final day!'}</span></div>
+  <div class="vs"><div class="side ${r.lead === 'akmal' ? 'win' : ''}">${avatar('akmal', 44)}<b>${r.a}</b><span class="muted small">Akmal ${r.lead === 'akmal' ? '👑' : ''}</span></div>
+  <div class="vsmid">VS</div>
+  <div class="side ${r.lead === 'jumana' ? 'win' : ''}">${avatar('jumana', 44)}<b>${r.j}</b><span class="muted small">Jumana ${r.lead === 'jumana' ? '👑' : ''}</span></div></div>
+  <div class="tug"><i class="ta" style="width:${r.pctA}%"></i><i class="tj" style="width:${100 - r.pctA}%"></i><span class="knot" style="left:${r.pctA}%">💗</span></div>
+  <p class="center"><b>${msg}</b></p>
+  <div class="row-between small muted"><span>Today: you +${todayXP(me)} · ${NAME[you]} +${todayXP(you)}</span><span>🏆 ${t.akmal} – ${t.jumana}</span></div>
+  </section>`;
+}
+// overtake / lead-change moment (fires once per change, for the person who took the lead)
+function checkOvertake(me) {
+  const r = race(), key = 'ow.lead.' + weekStart();
+  const prev = localStorage.getItem(key);
+  if (r.lead && prev && prev !== r.lead && r.lead === me) { burst(80); sfx('fanfare'); toastBig(`👑 You overtook ${NAME[other(me)]}!`); }
+  if (r.lead) localStorage.setItem(key, r.lead);
+}
+function toastBig(t) { const d = document.createElement('div'); d.className = 'bigtoast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+// week result shown once on the first open of a new week
+function checkWeekResult(me) {
+  const last = addDays(weekStart(), -7), key = 'ow.wres.' + last;
+  if (localStorage.getItem(key)) return;
+  const a = weekXP('akmal', last), j = weekXP('jumana', last);
+  localStorage.setItem(key, '1');
+  if (a + j === 0) return;
+  const w = a === j ? null : a > j ? 'akmal' : 'jumana';
+  if (w === me) { award(me, 'trophy|' + last, 50, 15, 'Won the weekly race', { quiet: true }); burst(110); sfx('fanfare'); }
+  else sfx('love');
+  modal(`<div class="chest">${w === me ? '🏆' : w ? '🥈' : '🤝'}</div><h2 class="display">${w === me ? 'You won the week!' : w ? NAME[w] + ' won the week' : "It's a tie!"}</h2>
+  <p>Akmal <b>${a}</b> · Jumana <b>${j}</b> XP</p><p>${w === me ? '+50 XP · +15 💗 winner\'s bonus. Ask for a victory coupon 😏' : w ? 'New week, new race. You\'ve got this 💪' : 'Perfect team. Both of you crushed it 💞'}</p>`);
+}
 // ---------- shared helpers for plans ----------
 function blocksFor(who, day) { return S.list('shared', 'blocks').filter(b => (b.who === who || b.who === 'both') && +b.day === day).sort((a, b) => mins(a.start) - mins(b.start)); }
 function awake(who) { return S.get(who, 'awake', { from: '06:00', to: '22:30' }); }
@@ -289,76 +352,24 @@ function tutor(me) {
   $('#rf', el).onsubmit = e => { e.preventDefault(); const v = +formData(e.target).rate; if (v > 0) { S.set('jumana', 'rate', v); toast('Default rate ' + lkr(v)); reload(); } };
 }
 
-// ---------- CAREER ROI (Jumana) ----------
-const ROI_DEF = { fee: '', weeks: 13, hours: 8, travel: 1500, lostSessions: 0, salary: 80000, monthsSooner: 1, uplift: 0, hourValue: 700 };
-const CRIT = [
-  ['cv', 'CV and job prospects', 3], ['lab', 'Hands-on lab skills (she only gets practicals at ICBT)', 3], ['exam', 'Exam results stay safe', 3],
-  ['rest', 'Rest, health and family time', 3], ['money', 'Money (fees, travel, lost tutoring)', 2], ['joy', 'She actually wants to do it', 2]
+// ---------- CAREER (simple): 3 honest questions → a clear answer ----------
+const CAREER_Q = [
+  ['time', 'Can she free up Sundays for 3 months without dropping rest, cooking or study?', 'Sunday at BioLoom = 7 working days a week.'],
+  ['money', 'Is the fee (once known) affordable without stress?', 'Fee isn\'t published. Ask BioLoom.'],
+  ['want', 'Does she actually want hands-on lab experience now?', 'Lab skills + a mentor reference help for lab jobs later.']
 ];
-const OPTS = [['do', 'Do the Sunday internship now'], ['keep', 'Keep Sundays free'], ['later', 'Do it after exams / next intake']];
 function career(me) {
-  const v = Object.assign({}, ROI_DEF, S.get('jumana', 'roi', {}));
-  const sc = S.get('jumana', 'roiScores', {});
-  const w = S.get('jumana', 'roiWeights', {});
-  const rate = +S.get('jumana', 'rate', 700);
-  const fee = +v.fee || 0, wk = +v.weeks || 0;
-  const cost = fee + wk * (+v.travel || 0) + wk * (+v.lostSessions || 0) * rate;
-  const timeH = wk * (+v.hours || 0), timeVal = timeH * (+v.hourValue || 0);
-  const benefit = (+v.monthsSooner || 0) * (+v.salary || 0) + (+v.uplift || 0) / 100 * (+v.salary || 0) * 12;
-  const roi = cost > 0 ? Math.round((benefit - cost) / cost * 100) : null;
-  const roiT = cost + timeVal > 0 ? Math.round((benefit - cost - timeVal) / (cost + timeVal) * 100) : null;
-  const now = load('jumana'), withI = load('jumana', (+v.hours || 0) * 60);
-  const totals = OPTS.map(([k]) => CRIT.reduce((a, [c, , dw]) => a + (+((sc[k] || {})[c]) || 0) * (w[c] != null ? +w[c] : dw), 0));
-  const maxT = CRIT.reduce((a, [c, , dw]) => a + 5 * (w[c] != null ? +w[c] : dw), 0);
-  const best = totals.some(x => x) ? OPTS[totals.indexOf(Math.max(...totals))][1] : '';
-  const num = (k, label, hint) => `<label>${label}<input type="number" name="${k}" value="${esc(v[k])}" min="0" step="any">${hint ? `<span class="muted small">${hint}</span>` : ''}</label>`;
-  const el = frame('Career decision', `
-  <section><h2>The question</h2><p>Should Jumana spend Sundays on BioLoom Islands' <b>Molecular Diagnostics &amp; Laboratory</b> internship while studying Biomedical Science at ICBT?</p></section>
-
-  <section><h2>What we found</h2><ul class="facts">
-  <li>Sunday pathway: <b>Sundays for 3 months</b>, lab sessions on-site. Covers PCR, recombinant DNA, gel electrophoresis, lab data and QC/QA, SOP writing and lab documentation. <a href="https://internships.bioloomislands.com/#sunday-pathway" target="_blank" rel="noopener">Source</a></li>
-  <li>Every pathway has 1 mentor per 3–5 interns, monthly one-to-ones, a completion certificate and a mentor evaluation report. Current intake: December 2026.</li>
-  <li>Other options there: a Saturday pathway (synthetic biology design, can be online, but she works Saturday mornings) and a Mon–Fri full internship (clashes with work).</li>
-  <li>The company is young: founded 2024–25, 1–10 staff, first intern cohort in March 2026. It's a real lab, but the certificate isn't widely known yet. <a href="https://www.linkedin.com/company/bioloom-islands" target="_blank" rel="noopener">LinkedIn</a></li>
-  <li><b>The fee and whether there's any stipend aren't published.</b> Enter it below once you know it.</li>
-  <li>Biomedical scientist pay in Sri Lanka: about LKR 60k–90k a month at entry level (<a href="https://www.paths.lk/career-paths/biomedical-scientist" target="_blank" rel="noopener">paths.lk</a>) or LKR 80k–130k (<a href="https://www.salarylk.com/biomedical-scientist-salary-in-sri-lanka/" target="_blank" rel="noopener">SalaryLK</a>). These are estimates from career sites, not official figures. paths.lk also lists SLMC registration and an internship during the degree as expected for hospital lab jobs.</li>
-  </ul></section>
-
-  <section><h2>Time impact</h2>
-  <p>Now: ${meter(now)}</p><p>With the internship (+${v.hours}h every Sunday for ${wk} weeks):</p>${meter(withI)}
-  ${withI.restDays === 0 ? '<p class="warn">She would work 7 days a week for 3 months. That is the biggest risk. Something else (cooking, a tutoring slot, Sunday chores) has to come off her plate.</p>' : ''}</section>
-
-  <section><h2>Money ROI</h2><form id="roi" class="grid">
-  ${num('fee', 'Programme fee (LKR)', 'Not published. Ask BioLoom.')}${num('weeks', 'Weeks')}${num('hours', 'Hours per Sunday incl. travel')}${num('travel', 'Travel + food per Sunday (LKR)')}
-  ${num('lostSessions', 'Tutoring sessions lost per Sunday', 'At ' + lkr(rate) + ' each')}${num('salary', 'Expected first salary (LKR/month)')}
-  ${num('monthsSooner', 'Months sooner she gets a lab job because of it', 'Your best guess')}${num('uplift', 'Higher starting pay because of it (%)', 'Your best guess')}
-  ${num('hourValue', 'What one hour of her time is worth (LKR)', 'Default = one tutoring session')}
-  </form>
-  <div class="roi"><div><span class="muted small">Cash cost</span><b>${lkr(cost)}</b></div><div><span class="muted small">Time</span><b>${timeH}h ≈ ${lkr(timeVal)}</b></div><div><span class="muted small">Estimated gain</span><b>${lkr(benefit)}</b></div>
-  <div><span class="muted small">ROI on cash</span><b class="${roi == null ? '' : roi >= 0 ? 'pos' : 'neg'}">${roi == null ? (fee ? '—' : 'add the fee') : roi + '%'}</b></div><div><span class="muted small">ROI incl. her time</span><b class="${roiT == null ? '' : roiT >= 0 ? 'pos' : 'neg'}">${roiT == null ? '—' : roiT + '%'}</b></div></div>
-  <p class="muted small">The gain is only as good as the two guesses above. Set them to 0 if you think the internship won't change her job prospects. The ROI then shows the pure cost.</p></section>
-
-  <section><h2>Score the options (1–5)</h2><p class="muted small">Score each option on each point. Change the weight (0–5) if a point matters more to her.</p>
-  <div class="matrix"><table><thead><tr><th></th><th>Weight</th>${OPTS.map(o => `<th>${o[1]}</th>`).join('')}</tr></thead><tbody>
-  ${CRIT.map(([c, lab, dw]) => `<tr><td>${lab}</td><td><input class="n" data-w="${c}" type="number" min="0" max="5" value="${w[c] != null ? w[c] : dw}"></td>${OPTS.map(([k]) => `<td><input class="n" data-s="${k}|${c}" type="number" min="1" max="5" value="${(sc[k] || {})[c] || ''}"></td>`).join('')}</tr>`).join('')}
-  <tr class="tot"><td>Total</td><td>/ ${maxT}</td>${totals.map(t => `<td><b>${t}</b></td>`).join('')}</tr></tbody></table></div>
-  ${best ? `<p>Highest score: <b>${esc(best)}</b></p>` : ''}</section>
-
-  <section><h2>Things to find out</h2><ul class="list check">${[
-    'What is the fee for the Sunday pathway? Any stipend, discount or payment plan?',
-    'Exact Sunday hours and lab location (travel time from home)?',
-    'Can she miss a Sunday near ICBT exams or practicals and make it up later?',
-    'Is the next Sunday intake after December 2026? When?',
-    'Will ICBT accept it as placement or work experience? (Ask ICBT too.)',
-    'What have past interns done after finishing (jobs, references, publications)?'
-  ].map((q, i) => `<li><label class="chk"><input type="checkbox" data-q="${i}" ${S.get('jumana', 'roiQ' + i, false) ? 'checked' : ''}> ${q}</label></li>`).join('')}</ul>
-  </section>
-  <section><h2>Notes</h2><textarea id="notes" rows="4" placeholder="What she's thinking">${esc(S.get('jumana', 'roiNotes', ''))}</textarea></section>`, me);
-  $('#roi', el).addEventListener('change', e => { const f = formData(e.currentTarget); Object.keys(f).forEach(k => { f[k] = f[k] === '' ? '' : +f[k]; }); S.set('jumana', 'roi', f); reloadKeep(); });
-  on(el, 'change', '[data-s]', (e, t) => { const [k, c] = t.dataset.s.split('|'); const all = S.get('jumana', 'roiScores', {}); all[k] = Object.assign({}, all[k], { [c]: Math.max(1, Math.min(5, +t.value || 0)) || '' }); S.set('jumana', 'roiScores', all); reloadKeep(); });
-  on(el, 'change', '[data-w]', (e, t) => { const all = S.get('jumana', 'roiWeights', {}); all[t.dataset.w] = Math.max(0, Math.min(5, +t.value || 0)); S.set('jumana', 'roiWeights', all); reloadKeep(); });
-  on(el, 'change', '[data-q]', (e, t) => S.set('jumana', 'roiQ' + t.dataset.q, t.checked));
-  $('#notes', el).addEventListener('change', e => S.set('jumana', 'roiNotes', e.target.value));
+  const a = S.get('jumana', 'career2', {});
+  const yes = CAREER_Q.filter(([k]) => a[k] === 'y').length, answered = CAREER_Q.filter(([k]) => a[k]).length;
+  const verdict = answered < 3 ? null : yes === 3 ? ['🟢', 'Go for it', 'All three are a yes. Apply, and block Sundays in the Week plan.'] : yes === 2 ? ['🟡', 'Maybe later', 'Close. Fix the "no" first, or wait for the next intake after exams.'] : ['🔵', 'Not now', 'Keep Sundays free for rest. Your degree comes first. The door stays open.'];
+  const el = frame('Career', `
+  <section class="card hero"><div class="big-emoji">🧪</div><h2 class="display" style="font-size:20px;text-transform:none;letter-spacing:0;color:var(--fg)">BioLoom Sunday internship?</h2>
+  <p class="small">Molecular Diagnostics lab: every Sunday for 3 months (PCR, cloning, lab QC). <a href="https://internships.bioloomislands.com/#sunday-pathway" target="_blank" rel="noopener">Details</a></p></section>
+  ${CAREER_Q.map(([k, q, hint]) => `<section class="card"><p><b>${q}</b></p><p class="muted small">${hint}</p><div class="row2"><button class="btn ${a[k] === 'y' ? '' : 'ghost'}" data-c="${k}|y">Yes</button><button class="btn ${a[k] === 'n' ? '' : 'ghost'}" data-c="${k}|n">No</button></div></section>`).join('')}
+  ${verdict ? `<section class="card center verdict"><div class="big-emoji">${verdict[0]}</div><div class="display big">${verdict[1]}</div><p>${verdict[2]}</p></section>` : `<p class="muted small center">Answer all 3 to see the answer.</p>`}
+  <button class="btn ghost wide" data-cask>✨ Talk it through with the coach</button>`, me);
+  on(el, 'click', '[data-c]', (e, b) => { const [k, v] = b.dataset.c.split('|'); const n = Object.assign({}, S.get('jumana', 'career2', {}), { [k]: v }); S.set('jumana', 'career2', n); sfx('tick'); if (CAREER_Q.every(([q]) => n[q])) { award(me, 'career|decided', 20, 5, 'Made a career decision', { quiet: true }); burst(40); } reloadKeep(); });
+  on(el, 'click', '[data-cask]', () => coachSend('Help me think through the BioLoom Sunday internship decision in a few simple questions.'));
 }
 function reloadKeep() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 
@@ -403,7 +414,7 @@ function week(me) {
   const who = param('who') || me;
   const l = load(who);
   const dl = S.list('shared', 'deadlines').sort((a, b) => a.date.localeCompare(b.date));
-  const el = frame('Plan', `
+  const el = frame('Tasks', `
   ${seg([['#plan', 'Tasks'], ['#week', 'Week']], '#week')}
   <div class="seg">${['jumana', 'akmal'].map(p => `<button data-who="${p}" class="${p === who ? 'on' : ''}">${NAME[p]}</button>`).join('')}</div>
   ${meter(l)}
@@ -628,15 +639,17 @@ function home(me) {
   <ul class="tasks">${mine.slice(0, 5).map(t => taskRow(t, me)).join('') || `<li class="muted">${doneToday.length ? '🎉 All clear for today.' : 'Nothing due. Add something below or ask the ✨ Coach to plan your day.'}</li>`}</ul>
   ${mine.length > 5 ? `<a href="#plan" class="muted small">+ ${mine.length - 5} more</a>` : ''}${doneToday.length ? `<p class="muted small">✓ ${doneToday.length} done today</p>` : ''}
   ${qaForm(me, true)}</section>
+  ${raceCard(me)}
   ${(() => { const th = S.list('shared', 'plants').filter(p => plantDue(p) <= 0).length, bs = babySteps().cur; return `<div class="duo"><a href="#money" class="card mini-card"><span class="big-emoji sm">${bs.icon}</span><div><b>Baby Step ${bs.n}</b><div class="muted small">${bs.forever ? 'Build wealth' : Math.round(bs.pct * 100) + '% there'}</div></div></a><a href="#plants" class="card mini-card"><span class="big-emoji sm">🌿</span><div><b>Plants</b><div class="muted small">${th ? '💧 ' + th + ' thirsty' : 'All happy'}</div></div></a></div>`; })()}
   <section class="card partner"><div>${avatar(you, 40)}</div><div><b>${NAME[you]} today</b><div class="muted small">✓ ${yourDone} tasks done · ${yourOpen} left · ${yourHab.length ? `${yourHabDone}/${yourHab.length} habits` : 'no habits yet'}</div></div>
-  <button class="btn sm" data-cheer>💗 Cheer</button></section>
+  <div class="stack" style="gap:6px"><button class="btn sm" data-cheer>💗 Cheer</button><button class="btn sm ghost" data-tease>😏 Tease</button></div></section>
   ${up ? `<a href="#us?t=dates" class="card countdown"><span class="big-emoji">${esc(up.emoji || '📅')}</span><div><b>${esc(up.title)}</b><div class="muted small">${daysUntil(up.next) === 0 ? 'Today! 🎉' : `in ${daysUntil(up.next)} days · ${fmtDate(up.next)}`}</div></div></a>`
     : `<a href="#us?t=dates" class="card countdown"><span class="big-emoji">💍</span><div><b>Add your wedding anniversary</b><div class="muted small">So we never miss it</div></div></a>`}
   `, me);
   bindTasks(el, me); quickAdd(el, me, today());
   on(el, 'click', '[data-hab]', (e, b) => { if (b.dataset.busy) return; b.dataset.busy = '1'; b.classList.add('pop'); toggleHabit(b.dataset.hab, me, e); setTimeout(reloadKeep, 260); });
   on(el, 'click', '[data-cheer]', () => { S.put('shared', 'love', { from: me, to: you, text: pickDay(['You\'re doing amazing today 💗', 'Proud of you! 🌸', 'Sending you a big hug 🤗', 'Keep going, my love ✨', 'You make every day better 💕'], me + Date.now()), date: today(), seen: false }); award(me, 'cheer|' + today(), 3, 1, 'Cheered ' + NAME[you]); burst(25); toast('Cheer sent to ' + NAME[you] + ' 💗'); });
+  on(el, 'click', '[data-tease]', () => { const r = race(); const msg = r.lead === me ? pickDay([`👑 Still winning. Just saying.`, `Catch me if you can 😏`, `${r.gap} XP lead. Your move 💅`], 'tz' + Date.now()) : pickDay([`I'm coming for that crown 👀`, `Enjoy the lead while it lasts 😏`, `Watch me tick off everything today 💪`], 'tz' + Date.now()); S.put('shared', 'love', { from: me, to: you, text: msg, date: today(), seen: false }); sfx('pop'); toast('Tease sent 😏'); });
   on(el, 'click', '[data-seen]', () => {
     sfx('love'); burst(40);
     modal(`<div class="big-emoji">💌</div>${unseen.map(n => `<div class="lovenote"><p>${esc(n.text)}</p><div class="muted small">— ${NAME[n.from]}, ${fmtDate(n.date)}</div></div>`).join('')}`, 'love');
@@ -652,7 +665,7 @@ function plan(me) {
   const open = openTasks(filt).sort(sortTasks);
   const done = tasks().filter(t => t.done && filt(t) && daysUntil(t.doneAt || '2000-01-01') > -3).sort((a, b) => b.u - a.u).slice(0, 8);
   const groups = BUCKETS.map(b => [b, open.filter(t => bucket(t) === b)]).filter(([, xs]) => xs.length);
-  const el = frame('Plan', `
+  const el = frame('Tasks', `
   ${seg([['#plan', 'Tasks'], ['#week', 'Week']], '#plan')}
   ${qaForm(me)}
   <div class="seg small">${[['mine', 'Mine'], ['partner', NAME[other(me)] + "'s"], ['all', 'Everything']].map(([k, l]) => `<a href="#plan?f=${k}" class="${f === k ? 'on' : ''}">${l}</a>`).join('')}</div>
@@ -782,9 +795,10 @@ function more(me) {
   const log = S.list(me, 'xp').sort((a, b) => b.u - a.u).slice(0, 8);
   const el = frame('More', `
   <section class="card stats"><div>${avatar(me, 44)}<b>${NAME[me]}</b><span class="muted small">Level ${lv} · ${mx} XP · 🔥 ${myStreak(me)}</span></div><div>${avatar(you, 44)}<b>${NAME[you]}</b><span class="muted small">Level ${LV(yx)} · ${yx} XP · 🔥 ${myStreak(you)}</span></div></section>
+  ${(() => { const t = trophies(); return `<section class="card center"><h2 style="justify-content:center">🏆 Trophy cabinet</h2><div class="vs"><div class="side">${avatar('akmal', 36)}<b>${t.akmal}</b></div><div class="vsmid">weeks won</div><div class="side">${avatar('jumana', 36)}<b>${t.jumana}</b></div></div>${t.weeks.slice(0, 6).map(w => `<div class="small muted">${fmtDate(w.ws)}: Akmal ${w.a} · Jumana ${w.j} ${w.w === 'tie' ? '🤝' : w.w === 'akmal' ? '→ 🏆 A' : '→ 🏆 J'}</div>`).join('') || '<p class="muted small">Your first trophy is won on Sunday night.</p>'}</section>`; })()}
   <ul class="list menu">
   <li><a href="#plants">🌿 Plants (grow anything)</a></li><li><a href="#money">💰 Money &amp; Baby Steps</a></li><li><a href="#shop">🛒 Shopping &amp; meals</a></li><li><a href="#week">🗓️ Week timetable</a></li>
-  <li><a href="#tutor">🎓 Tutoring (Jumana)</a></li><li><a href="#career">🧪 Career decision (BioLoom)</a></li>
+  <li><a href="#tutor">🎓 Tutoring (Jumana)</a></li><li><a href="#career">🧪 Career: BioLoom internship?</a></li>
   <li><a href="#income">💰 Income pipeline (Akmal)</a></li><li><a href="#settings">⚙️ Settings</a></li></ul>
   ${log.length ? `<section><h2>Recent rewards</h2><ul class="list small">${log.map(x => `<li>${esc(x.why || '')}<span class="tag">+${x.xp} XP${x.h ? ' · ' + x.h + '💗' : ''}</span></li>`).join('')}</ul></section>` : ''}`, me);
 }
@@ -797,7 +811,7 @@ function settings(me) {
   <button class="btn ghost" data-sync>Sync now</button> <button class="btn ghost" data-export>Download a backup</button></section>
   <section><h2>✨ Free AI coach (Groq)</h2><p class="muted small">${key ? '✓ A free Groq key is saved for both of you. The coach is free.' : 'Paste a free key from console.groq.com → API Keys. It is shared privately with ' + NAME[other(me)] + ' so the coach is free for both of you.'}</p>
   <form id="gk" class="qrow"><input name="k" type="password" autocomplete="off" placeholder="${key ? 'Replace key (gsk_…)' : 'gsk_…'}" required><button class="btn sm">Save</button></form>${key ? '<p class="small"><a href="#settings" data-gkdel>Remove key</a></p>' : ''}</section>
-  <section><h2>Theme</h2><div class="seg">${['auto', 'light', 'dark'].map(t => `<button data-theme="${t}" class="${(localStorage.getItem('ow.theme') || 'auto') === t ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
+  <section><h2>Theme</h2><div class="seg">${[['game', '🎮 Game (dark)'], ['light', '☀️ Light']].map(([t, l]) => `<button data-theme="${t}" class="${(localStorage.getItem('ow.theme') || 'game') === t ? 'on' : ''}">${l}</button>`).join('')}</div>
   <label class="chk"><input type="checkbox" id="mute" ${localStorage.getItem('ow.mute') === '1' ? 'checked' : ''}> Mute sounds</label>
   <label>Sound volume<input type="range" id="vol" min="0.2" max="1.6" step="0.1" value="${localStorage.getItem('ow.vol') || 1}"></label>
   <label class="chk"><input type="checkbox" id="hap" ${localStorage.getItem('ow.haptic') === '0' ? '' : 'checked'}> Vibration</label>
@@ -1220,7 +1234,7 @@ const COLLS = {
   debts: ['money', 'debts: name, kind(card|personal|leasing|family|study|other|home), bal, start, min, rate'],
   invest: ['money', 'investments: name, type, invested, value']
 };
-const SETTINGS = { tutor_rate: ['jumana', 'rate'], income_target: ['akmal', 'target'], meals: ['shared', 'meals'], career_inputs: ['jumana', 'roi'], career_notes: ['jumana', 'roiNotes'] };
+const SETTINGS = { tutor_rate: ['jumana', 'rate'], income_target: ['akmal', 'target'], meals: ['shared', 'meals'] };
 function coachTools() {
   return [
     T('add_tasks', 'Add one or more tasks. Use for to-dos, errands, reminders, brain dumps.', { tasks: arr({ type: 'object', properties: { title: str(''), who: WHO, due: str('YYYY-MM-DD or empty'), time: str('HH:MM'), pri: bool('priority'), repeat: { type: 'string', enum: ['', 'daily', 'weekly', 'monthly'] }, notes: str('') }, required: ['title'] }) }, ['tasks']),
@@ -1235,7 +1249,7 @@ function coachTools() {
     T('log_tutoring', 'Log a tutoring session for Jumana. amount defaults to the student or default rate.', { student_id: str(''), date: str('YYYY-MM-DD'), amount: num('') }, ['student_id']),
     T('save_item', 'Generic create-or-update for ANY collection. Pass id to update (merges fields), omit id to create. Collections: ' + Object.entries(COLLS).map(([k, v]) => k + ' (' + v[1] + ')').join('; '), { collection: { type: 'string', enum: Object.keys(COLLS) }, id: str('omit to create'), fields: { type: 'object' } }, ['collection', 'fields']),
     T('delete_items', 'Delete items by id from any collection. Only when the user clearly asks.', { collection: { type: 'string', enum: Object.keys(COLLS) }, ids: arr({ type: 'string' }) }, ['collection', 'ids']),
-    T('set_setting', 'Change a setting. tutor_rate (LKR per session), income_target (LKR/month), meals (object d0..d6 → dinner text), career_inputs (object: fee, weeks, hours, travel, lostSessions, salary, monthsSooner, uplift, hourValue), career_notes (text).', { key: { type: 'string', enum: Object.keys(SETTINGS) }, value: {} }, ['key', 'value']),
+    T('set_setting', 'Change a setting. tutor_rate (LKR per session), income_target (LKR/month), meals (object d0..d6 → dinner text).', { key: { type: 'string', enum: Object.keys(SETTINGS) }, value: {} }, ['key', 'value']),
     T('log_money', 'Log income or spending. Expense cats: ' + EXP_CATS.map(c => c[0]).join('|') + '. Income cats: ' + INC_CATS.map(c => c[0]).join('|'), { type: { type: 'string', enum: ['expense', 'income'] }, amount: num('LKR'), cat: str(''), note: str(''), date: str('YYYY-MM-DD'), who: { type: 'string', enum: ['akmal', 'jumana'] } }, ['type', 'amount']),
     T('set_budget', 'Set this month\'s budget for categories (LKR). Use key _income for planned income.', { month: str('YYYY-MM, default current'), amounts: { type: 'object', description: 'category → LKR' } }, ['amounts']),
     T('pay_debt', 'Record a payment on a debt (debt snowball).', { debt_id: str(''), amount: num('') }, ['debt_id', 'amount']),
@@ -1266,7 +1280,7 @@ function runTool(me, name, a) {
       const x = S.put(doc, a.collection, f); return 'Created ' + a.collection + ' ' + x.id;
     }
     case 'delete_items': { if (!COLLS[a.collection]) return 'Unknown collection'; const doc = docOf(a.collection); let n = 0; (a.ids || []).forEach(id => { if (S.item(doc, a.collection, id)) { S.del(doc, a.collection, id); n++; } }); return `Deleted ${n} from ${a.collection}`; }
-    case 'set_setting': { const s = SETTINGS[a.key]; if (!s) return 'Unknown setting'; let v = a.value; if (a.key === 'tutor_rate' || a.key === 'income_target') v = +v || 0; if ((a.key === 'meals' || a.key === 'career_inputs') && typeof v === 'object') v = Object.assign({}, S.get(s[0], s[1], {}), v); S.set(s[0], s[1], v); return 'Set ' + a.key; }
+    case 'set_setting': { const s = SETTINGS[a.key]; if (!s) return 'Unknown setting'; let v = a.value; if (a.key === 'tutor_rate' || a.key === 'income_target') v = +v || 0; if (a.key === 'meals' && typeof v === 'object') v = Object.assign({}, S.get(s[0], s[1], {}), v); S.set(s[0], s[1], v); return 'Set ' + a.key; }
     case 'log_money': { const x = logTx(me, { type: a.type, amt: a.amount, cat: a.cat, note: a.note, date: a.date, who: a.who }); return `Logged ${a.type} ${lkr(x.amt)} (${catOf(a.type, x.cat)[2]})`; }
     case 'set_budget': { const m = a.month || month(); const b = Object.assign({}, budgetOf(m) || {}); Object.entries(a.amounts || {}).forEach(([k, v]) => { b[k] = Math.max(0, +v || 0); }); S.set(M, 'budget|' + m, b); return 'Budget updated for ' + m; }
     case 'pay_debt': return payDebt(me, a.debt_id, a.amount);
@@ -1283,6 +1297,7 @@ function snapshot(me) {
   const you = other(me);
   return JSON.stringify({
     now: today() + ' ' + DAYS[dow(new Date())] + ' ' + nowHM(), user: me,
+    race_this_week: race(), trophies: (({ akmal, jumana, tie }) => ({ akmal, jumana, tie }))(trophies()),
     game: { me: { xp: xpOf(me), level: LV(xpOf(me)), hearts: heartsOf(me), streak: myStreak(me) }, spouse: { xp: xpOf(you), hearts: heartsOf(you), streak: myStreak(you) }, couple_level: LV(coupleXP(), 150), couple_streak: coupleStreak(), quests_today: questState(me).map(q => q.label + (q.done ? ' ✓' : '')) },
     tasks_open: openTasks().sort(sortTasks).slice(0, 80).map(t => pick(t, ['id', 'title', 'who', 'due', 'time', 'pri', 'repeat'])),
     tasks_done_7d: tasks().filter(t => t.done && daysUntil(t.doneAt || '2000-01-01') > -7).map(t => pick(t, ['title', 'doneBy', 'doneAt'])),
@@ -1299,7 +1314,7 @@ function snapshot(me) {
     shopping_open: S.list('shared', 'shop').filter(x => !x.done).map(x => pick(x, ['id', 'text'])), meals: S.get('shared', 'meals', {}),
     tutoring: { default_rate: +S.get('jumana', 'rate', 700), students: S.list('jumana', 'students').map(s => pick(s, ['id', 'name', 'subject', 'rate', 'next'])), sessions_60d: S.list('jumana', 'sessions').filter(s => daysUntil(s.date) > -60).map(s => pick(s, ['id', 'sid', 'date', 'amount', 'paid'])) },
     income: { target: +S.get('akmal', 'target', 0), leads: S.list('akmal', 'leads').map(x => pick(x, ['id', 'name', 'what', 'value', 'stage', 'next', 'paidOn'])) },
-    career: { inputs: Object.assign({}, ROI_DEF, S.get('jumana', 'roi', {})), notes: S.get('jumana', 'roiNotes', '') },
+    career_bioloom_answers: S.get('jumana', 'career2', {}),
     money: (() => { const bs = babySteps(); return { baby_step: bs.cur.n + ' ' + bs.cur.title, steps: bs.steps.map(s => ({ n: s.n, done: s.done, pct: Math.round(s.pct * 100), sub: s.sub })), net_worth: Math.round(netWorth()), month: { income: monthSum(month(), 'income'), spent: monthSum(month(), 'expense'), budget: budgetOf(month()), by_cat: Object.fromEntries(EXP_CATS.map(c => [c[0], monthSum(month(), 'expense', c[0])]).filter(x => x[1])) }, accounts: accts().map(a => pick(a, ['id', 'name', 'kind', 'bal'])), debts: debtsOf().map(d => pick(d, ['id', 'name', 'kind', 'bal', 'min', 'rate'])), investments: invs().map(i => pick(i, ['id', 'name', 'type', 'invested', 'value'])) }; })(),
     kind_feedback_recent: S.list('shared', 'feedback').sort((a, b) => b.u - a.u).slice(0, 4).map(x => ({ from: x.from, to: x.to, appr: x.appr, feel: x.feel, wish: x.wish, react: x.react })),
     plants: S.list('shared', 'plants').map(p => ({ id: p.id, name: p.nick || p.common || p.name, water_in_days: plantDue(p) })),
@@ -1316,6 +1331,7 @@ MONEY: they follow Dave Ramsey's 7 Baby Steps adapted to Sri Lanka in LKR (start
 PLANTS: you are also an expert horticulturist for Sri Lanka's climate and can help grow any plant.
 WHAT YOU CAN DO: control every part of the app with tools (money: log_money, set_budget, pay_debt, update_balance; plants: water_plants; tasks, habits, timetable, special days, remembering things about each other, love notes, shopping, meals, tutoring, income leads, settings, career inputs, navigation). Use save_item/delete_items for anything without a dedicated tool. Always use ids from the data; never invent ids. Act directly when the request is clear; for deleting several things or sending a love note you wrote yourself, confirm first.
 HOW TO HELP: (1) do what's asked, then confirm in one short line; (2) planning: realistic, protect sleep, rest, prayer and us-time; flag overload and suggest what to drop, delegate to the spouse or move; (3) insights from the data: overdue items, streaks, trends, money; (4) marriage: be kind and practical; suggest small thoughtful gestures using what they've saved about each other and upcoming special days; never take sides; encourage talking to each other; (5) productivity: break big things into small next steps, suggest the single next action.
+COMPETITION: Akmal and Jumana race each other for weekly XP (playful, loving rivalry). Mention the race when useful, cheer the underdog, and suggest a quick win that would flip the lead.
 STYLE: brief (under 100 words unless asked for more), warm, a little playful, plain text with "- " bullets, no headings or tables, at most 1–2 emoji. Money in LKR, Sri Lanka time. Don't invent facts about people or companies; say when you're guessing. Not a doctor, therapist or financial adviser: suggest a professional for serious issues. If anyone mentions self-harm or crisis, gently give 1926 (national mental health helpline, 24h) and 1990 (ambulance).
 Current app data (JSON): ${snapshot(me)}`;
 }
@@ -1406,12 +1422,12 @@ function render() {
   (ROUTES[view] || home)(me);
 }
 function theme() {
-  const t = localStorage.getItem('ow.theme') || 'auto';
-  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', dark);
-  const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#16112a' : '#f6f2ff';
+  const t = localStorage.getItem('ow.theme') || 'game';
+  const light = t === 'light';
+  document.documentElement.classList.toggle('light', light);
+  document.documentElement.classList.remove('dark');
+  const m = $('meta[name=theme-color]'); if (m) m.content = light ? '#f6f2ff' : '#140f34';
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 let pendingRender = null;
 S.onChange(() => {
   clearTimeout(pendingRender);
@@ -1421,7 +1437,7 @@ S.onChange(() => {
     if (S.me) reloadKeep();
   }, 300);
 });
-function start() { seed(); render(); }
+function start() { seed(); render(); setTimeout(() => { if (S.me) checkWeekResult(S.me); }, 1200); }
 addEventListener('hashchange', render);
 theme();
 if (S.me) { start(); S.pull().then(() => { seed(); }); } else login();
