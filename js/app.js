@@ -392,6 +392,16 @@ Rules: Money is LKR. Times are Sri Lanka time. Be brief (under 120 words unless 
 Current app data (JSON): ${snapshot(me)}`;
 }
 async function askCoach(messages) {
+  const gk = localStorage.getItem('ow.groq');
+  if (gk) { // free Groq key saved on this device: call Groq directly, no server in between
+    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + gk, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages, tools: toolSchema(), tool_choice: 'auto', max_tokens: 900, temperature: 0.4 }) }).catch(() => { throw new Error("You're offline. The coach needs internet."); });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) throw new Error('The Groq key is wrong or was deleted. Paste a new one in Settings.');
+    if (r.status === 429) throw new Error('Free Groq limit reached for now. Try again in a minute.');
+    if (!r.ok || !j.choices) throw new Error((j.error && j.error.message) || 'The coach is unavailable. Try again.');
+    const m = j.choices[0].message || {};
+    return { role: 'assistant', content: m.content || '', tool_calls: m.tool_calls && m.tool_calls.length ? m.tool_calls : undefined };
+  }
   const r = await fetch(S.fnUrl + 'ourweek-coach', { method: 'POST', headers: { apikey: S.key, Authorization: 'Bearer ' + await S.token(), 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, tools: toolSchema() }) }).catch(() => { throw new Error("You're offline. The coach needs internet."); });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'The coach is unavailable. Try again.');
@@ -413,7 +423,7 @@ function coach(me) {
   <div class="quick">${QUICK[me].map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
   <form id="cf" class="inline chatbar"><input name="m" placeholder="Message the coach" autocomplete="off" required ${coachBusy ? 'disabled' : ''}><button class="btn sm" ${coachBusy ? 'disabled' : ''}>Send</button></form>
   ${hist.length ? '<p class="small"><a href="#coach" data-clear>Clear chat</a></p>' : ''}
-  <p class="muted small">Uses AI (a few cents per chat, capped). It can make mistakes, so check changes in the other tabs.</p><div class="chatpad"></div>`, me);
+  <p class="muted small">${localStorage.getItem('ow.groq') ? 'Free (your Groq key).' : 'Add a free Groq key in <a href="#settings">Settings</a> to make this free.'} It can make mistakes, so check changes in the other tabs.</p><div class="chatpad"></div>`, me);
   const box = $('#chat', el); box.lastElementChild && box.lastElementChild.scrollIntoView({ block: 'end' });
   const save = () => localStorage.setItem(key, JSON.stringify(hist.slice(-40)));
   async function send(text) {
@@ -453,12 +463,24 @@ function settings(me) {
   const el = frame('Settings', `
   <section><p>Logged in as <b>${NAME[me]}</b> (${esc(S.email)})</p><p class="muted small">${syncLine()}</p>
   <button class="btn ghost" data-sync>Sync now</button> <button class="btn ghost" data-export>Download a backup</button></section>
+  <section><h2>Free AI coach key (Groq)</h2>
+  <p class="muted small">${localStorage.getItem('ow.groq') ? 'A Groq key is saved on this device. The coach is free.' : 'No key on this device yet. Get a free one at console.groq.com → API Keys, then paste it here. It stays on this phone only.'}</p>
+  <form id="gk" class="inline"><input name="k" type="password" autocomplete="off" placeholder="gsk_..." required><button class="btn sm">Save</button></form>
+  ${localStorage.getItem('ow.groq') ? '<p class="small"><a href="#settings" data-gkdel>Remove key</a></p>' : ''}</section>
   <section><h2>Theme</h2><div class="seg">${['auto', 'light', 'dark'].map(t => `<button data-theme="${t}" class="${(localStorage.getItem('ow.theme') || 'auto') === t ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></section>
   <section><h2>Other areas</h2><ul class="list">${me === 'akmal' ? '<li><a href="#tutor">Jumana\'s tutoring</a></li><li><a href="#career">Jumana\'s career decision</a></li>' : '<li><a href="#income">Akmal\'s income</a></li><li><a href="#gym">Akmal\'s exercise</a></li>'}</ul></section>
   <section><button class="btn ghost" data-out>Log out</button></section>`, me);
   on(el, 'click', '[data-sync]', async () => { await S.flush(); await S.pull(); reload(); });
   on(el, 'click', '[data-export]', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([S.exportAll()], { type: 'application/json' })); a.download = 'our-week-backup-' + today() + '.json'; a.click(); });
   on(el, 'click', '[data-theme]', (e, t) => { localStorage.setItem('ow.theme', t.dataset.theme); theme(); reload(); });
+  $('#gk', el).onsubmit = async e => {
+    e.preventDefault(); const k = formData(e.target).k;
+    const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + k } }).catch(() => null);
+    if (!r) return toast("You're offline");
+    if (!r.ok) return toast('That key did not work');
+    localStorage.setItem('ow.groq', k); toast('Saved. The coach is free now.'); reload();
+  };
+  on(el, 'click', '[data-gkdel]', e => { e.preventDefault(); localStorage.removeItem('ow.groq'); reload(); });
   on(el, 'click', '[data-out]', async () => { await S.logOut(); login(); });
 }
 
