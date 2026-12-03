@@ -127,3 +127,21 @@ function bindPushSettings(el) {
   const a = $('[data-pon]', el); if (a) a.onclick = async () => { try { await enablePush(); toast('🔔 On! Check for a test notification'); reloadKeep(); } catch (er) { toast(er.message); } };
   const b = $('[data-ptest]', el); if (b) b.onclick = async () => { try { const r = await pushCall({ action: 'test' }); toast(r.sent ? '🔔 Sent to ' + r.sent + ' device(s)' : 'No phone registered yet. Tap Turn on.'); } catch (er) { toast('Offline'); } };
 }
+
+// ---------- CHAT: Akmal ↔ Jumana messaging ----------
+function chatView(me) {
+  const you = other(me);
+  const msgs = S.list('shared', 'chat').sort((a, b) => a.u - b.u);
+  msgs.filter(m => m.to === me && !m.seen).forEach(m => S.put('shared', 'chat', Object.assign(m, { seen: true })));
+  const el = frame('Chat', `
+  <section class="chat" id="chat">${msgs.length ? msgs.map(m => `<div class="msg ${m.from === me ? 'me' : 'ai'}"><div class="muted small" style="opacity:.75;margin-bottom:2px">${m.from === me ? 'You' : NAME[you]} · ${fmtDate(m.date)}</div>${esc(m.text)}</div>`).join('') : `<div class="hello card"><div class="big-emoji">💬</div><p><b>Chat with ${NAME[you]}</b></p><p class="muted small">Quick messages, plans, reminders — anything. ${NAME[you]} gets a notification.</p></div>`}</section>
+  <div class="chatpad"></div>
+  <div class="chatbar"><form id="cf" class="qrow"><input name="m" placeholder="Message ${NAME[you]}…" autocomplete="off" enterkeyhint="send"><button class="btn round" aria-label="Send">➤</button></form></div>`, me);
+  const last = $('#chat', el).lastElementChild; if (last) setTimeout(() => last.scrollIntoView({ block: 'end' }), 0);
+  $('#cf', el).onsubmit = e => { e.preventDefault(); const t = formData(e.target).m; if (!t) return; sendChat(me, t); render(); setTimeout(() => { const c = $('#chat'); if (c && c.lastElementChild) c.lastElementChild.scrollIntoView({ block: 'end' }); const i = $('#cf input'); if (i) i.focus(); }, 0); };
+}
+function sendChat(from, text) {
+  S.put('shared', 'chat', { from, to: other(from), text, date: today(), seen: false });
+  notifyPartner(`💬 ${NAME[from]}: ${text.slice(0, 120)}`, 'Tap to reply', '#chat');
+  sfx('pop');
+}

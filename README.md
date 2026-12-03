@@ -15,7 +15,8 @@ Private, gamified, romantic planner PWA for Akmal and Jumana (v2). It covers the
 - **Plan:** shared tasks (me, partner or both; due date, time, repeat, priority), one-tap quick add, a brain dump the coach sorts into tasks, and the week timetable with a load meter.
 - **Habits:** tap-to-tick rings, per-habit 🔥 streaks with one free rest day per week, a 4-week heatmap, one-tap habit ideas, and shared "both" habits.
 - **Us:** a question of the day (your partner's answer unlocks once you answer), a weekly check-in, love notes, "Remember about…" (favourites, sizes, gift ideas…), a know-me quiz built from past answers, special days and the anniversary counter, and love coupons bought with 💗 hearts.
-- **Coach:** AI with tools for every part of the app (tasks, habits, timetable, dates, memories, notes, shopping, tutoring, leads, settings, navigation), plus voice input.
+- **Chat:** a 💬 tab for the two of you to message each other (threaded bubbles, unread badge, push notification to the partner). The coach can also send messages here.
+- **Coach:** AI with tools for every part of the app (tasks, habits, timetable, dates, memories, notes, shopping, tutoring, leads, settings, navigation, chat, and both money ledgers), plus voice input.
 - **Rewards:** XP and hearts are a ledger keyed by reason (`<doc>.c.xp`), so a reward can't be paid twice, and unticking takes it back.
 - **Free AI:** the Groq key is stored in the private `shared` doc (RLS: only the two of you), so both phones use it. The browser calls Groq directly.
 

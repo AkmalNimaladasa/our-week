@@ -1,4 +1,4 @@
-/* Our Week (built 1796277237). Edit src/*.js, then run sh build.sh */
+/* Our Week (built 1796277986). Edit src/*.js, then run sh build.sh */
 (() => {
 /* Our Week v2 — core: helpers, game engine, celebrations, layout. Concatenated by build.sh into js/app.js. */
 'use strict';
@@ -207,11 +207,12 @@ function plantSVG(l, size = 120) {
 const avatar = (who, sz = 34) => `<span class="av av-${who}" style="width:${sz}px;height:${sz}px;font-size:${sz * .45}px">${who === 'akmal' ? 'A' : 'J'}</span>`;
 
 // ---------- layout ----------
-const TABS = [['home', '☀️', 'Today'], ['plan', '✅', 'Tasks'], ['her', '💝', 'Jumana'], ['money', '💰', 'Money'], ['more', '☰', 'More']];
+const TABS = [['home', '☀️', 'Today'], ['plan', '✅', 'Tasks'], ['her', '💝', 'Jumana'], ['chat', '💬', 'Chat'], ['money', '💰', 'Money'], ['more', '☰', 'More']];
 function nav() {
   const cur = { week: 'plan', habits: 'more', us: 'more', feedback: 'more', shop: 'more', tutor: 'more', career: 'more', income: 'more', settings: 'more', plants: 'more' }[view] || view;
   const badge = S.me === 'akmal' ? openNeeds().length : 0;
-  return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}${h === 'her' && badge ? `<em class="nbadge">${badge}</em>` : ''}</span><span>${l}</span></a>`).join('') + '</nav>' + (view === 'coach' ? '' : '<a href="#coach" class="fab" aria-label="Ask the coach">✨</a>');
+  const chatBadge = S.list('shared', 'chat').filter(m => m.to === S.me && !m.seen).length;
+  return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}${h === 'her' && badge ? `<em class="nbadge">${badge}</em>` : ''}${h === 'chat' && chatBadge ? `<em class="nbadge">${chatBadge}</em>` : ''}</span><span>${l}</span></a>`).join('') + '</nav>' + (view === 'coach' ? '' : '<a href="#coach" class="fab" aria-label="Ask the coach">✨</a>');
 }
 function syncLine() {
   if (S.error) return `<span class="warn">${esc(S.error)}</span>`;
@@ -1593,6 +1594,24 @@ function bindPushSettings(el) {
   const a = $('[data-pon]', el); if (a) a.onclick = async () => { try { await enablePush(); toast('🔔 On! Check for a test notification'); reloadKeep(); } catch (er) { toast(er.message); } };
   const b = $('[data-ptest]', el); if (b) b.onclick = async () => { try { const r = await pushCall({ action: 'test' }); toast(r.sent ? '🔔 Sent to ' + r.sent + ' device(s)' : 'No phone registered yet. Tap Turn on.'); } catch (er) { toast('Offline'); } };
 }
+
+// ---------- CHAT: Akmal ↔ Jumana messaging ----------
+function chatView(me) {
+  const you = other(me);
+  const msgs = S.list('shared', 'chat').sort((a, b) => a.u - b.u);
+  msgs.filter(m => m.to === me && !m.seen).forEach(m => S.put('shared', 'chat', Object.assign(m, { seen: true })));
+  const el = frame('Chat', `
+  <section class="chat" id="chat">${msgs.length ? msgs.map(m => `<div class="msg ${m.from === me ? 'me' : 'ai'}"><div class="muted small" style="opacity:.75;margin-bottom:2px">${m.from === me ? 'You' : NAME[you]} · ${fmtDate(m.date)}</div>${esc(m.text)}</div>`).join('') : `<div class="hello card"><div class="big-emoji">💬</div><p><b>Chat with ${NAME[you]}</b></p><p class="muted small">Quick messages, plans, reminders — anything. ${NAME[you]} gets a notification.</p></div>`}</section>
+  <div class="chatpad"></div>
+  <div class="chatbar"><form id="cf" class="qrow"><input name="m" placeholder="Message ${NAME[you]}…" autocomplete="off" enterkeyhint="send"><button class="btn round" aria-label="Send">➤</button></form></div>`, me);
+  const last = $('#chat', el).lastElementChild; if (last) setTimeout(() => last.scrollIntoView({ block: 'end' }), 0);
+  $('#cf', el).onsubmit = e => { e.preventDefault(); const t = formData(e.target).m; if (!t) return; sendChat(me, t); render(); setTimeout(() => { const c = $('#chat'); if (c && c.lastElementChild) c.lastElementChild.scrollIntoView({ block: 'end' }); const i = $('#cf input'); if (i) i.focus(); }, 0); };
+}
+function sendChat(from, text) {
+  S.put('shared', 'chat', { from, to: other(from), text, date: today(), seen: false });
+  notifyPartner(`💬 ${NAME[from]}: ${text.slice(0, 120)}`, 'Tap to reply', '#chat');
+  sfx('pop');
+}
 // ---------- COACH: AI that can read and change every part of the app ----------
 const T = (name, description, props, req) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties: props, required: req || [] } } });
 const str = d => ({ type: 'string', description: d }), num = d => ({ type: 'number', description: d }), bool = d => ({ type: 'boolean', description: d });
@@ -1626,6 +1645,7 @@ function coachTools() {
     T('add_habit', 'Create a habit.', { name: str(''), emoji: str(''), who: WHO, days: arr({ type: 'number' }, '0=Mon..6=Sun, default every day') }, ['name']),
     T('add_blocks', 'Add timetable blocks to the weekly plan.', { blocks: arr({ type: 'object', properties: { who: WHO, day: num('0=Mon..6=Sun'), start: str('HH:MM'), end: str('HH:MM'), title: str(''), kind: { type: 'string', enum: Object.keys(KINDS) } }, required: ['who', 'day', 'start', 'end', 'title'] }) }, ['blocks']),
     T('send_love_note', 'Send a love note to the spouse from the current user (only when the user asks, or approves your draft).', { text: str('') }, ['text']),
+        T('send_message', 'Send a chat message to the spouse (appears in the 💬 Chat tab). Only when the user asks, or approves your draft.', { text: str('') }, ['text']),
     T('add_special_day', 'Save a special day (birthday, anniversary, first date…).', { title: str(''), date: str('YYYY-MM-DD'), yearly: bool(''), emoji: str(''), note: str(''), wedding: bool('true if it is the wedding date') }, ['title', 'date']),
     T('remember', 'Save something to remember about the spouse.', { about: { type: 'string', enum: ['akmal', 'jumana'] }, cat: { type: 'string', enum: MEM_CATS.map(c => c[0]) }, text: str('') }, ['about', 'cat', 'text']),
     T('add_shopping', 'Add items to the shared shopping list.', { items: arr({ type: 'string' }) }, ['items']),
@@ -1633,19 +1653,20 @@ function coachTools() {
     T('save_item', 'Create (no id) or update (with id) an item in any collection: ' + Object.keys(COLLS).join(', ') + '. Fields match the data you see.', { collection: { type: 'string', enum: Object.keys(COLLS) }, id: str('omit to create'), fields: { type: 'object' } }, ['collection', 'fields']),
     T('delete_items', 'Delete items by id from any collection. Only when the user clearly asks.', { collection: { type: 'string', enum: Object.keys(COLLS) }, ids: arr({ type: 'string' }) }, ['collection', 'ids']),
     T('set_setting', 'Change a setting. tutor_rate (LKR per session), income_target (LKR/month), meals (object d0..d6 → dinner text).', { key: { type: 'string', enum: Object.keys(SETTINGS) }, value: {} }, ['key', 'value']),
-    T('log_money', 'Log income or spending. cat e.g. food, transport, utils, fun, salary, tutor.', { type: { type: 'string', enum: ['expense', 'income'] }, amount: num('LKR'), cat: str(''), note: str(''), date: str('YYYY-MM-DD'), who: { type: 'string', enum: ['akmal', 'jumana'] } }, ['type', 'amount']),
-    T('set_budget', 'Set this month\'s budget for categories (LKR). Use key _income for planned income.', { month: str('YYYY-MM, default current'), amounts: { type: 'object', description: 'category → LKR' } }, ['amounts']),
-    T('pay_debt', 'Record a payment on a debt (debt snowball).', { debt_id: str(''), amount: num('') }, ['debt_id', 'amount']),
-    T('update_balance', 'Set an account balance or investment value.', { kind: { type: 'string', enum: ['account', 'investment'] }, id: str(''), value: num('') }, ['kind', 'id', 'value']),
+    T('log_money', 'Log income or spending. cat e.g. food, transport, utils, fun, salary, tutor. doc: money (Akmal/household) or jumana (her own).', { type: { type: 'string', enum: ['expense', 'income'] }, amount: num('LKR'), cat: str(''), note: str(''), date: str('YYYY-MM-DD'), who: { type: 'string', enum: ['akmal', 'jumana'] }, doc: { type: 'string', enum: ['money', 'jumana'] } }, ['type', 'amount']),
+        T('set_budget', 'Set this month\'s budget for categories (LKR). Use key _income for planned income. doc: money or jumana.', { month: str('YYYY-MM, default current'), amounts: { type: 'object', description: 'category → LKR' }, doc: { type: 'string', enum: ['money', 'jumana'] } }, ['amounts']),
+        T('pay_debt', 'Record a payment on a debt (debt snowball). doc: money or jumana.', { debt_id: str(''), amount: num(''), doc: { type: 'string', enum: ['money', 'jumana'] } }, ['debt_id', 'amount']),
+        T('update_balance', 'Set an account balance or investment value. doc: money or jumana.', { kind: { type: 'string', enum: ['account', 'investment'] }, id: str(''), value: num(''), doc: { type: 'string', enum: ['money', 'jumana'] } }, ['kind', 'id', 'value']),
     T('water_plants', 'Log watering/care for plants.', { ids: arr({ type: 'string' }), kind: { type: 'string', enum: ['water', 'feed', 'prune', 'repot', 'new', 'flower'] } }, ['ids']),
     T('add_need', 'Jumana asks Akmal for something (sends him a notification).', { text: str(''), emoji: str(''), urg: { type: 'string', enum: ['now', 'today', 'week'] } }, ['text']),
-    T('open_screen', 'Navigate the app to a screen so the user sees the result.', { screen: { type: 'string', enum: ['home', 'plan', 'week', 'habits', 'us', 'us?t=notes', 'us?t=know', 'us?t=dates', 'us?t=rewards', 'shop', 'tutor', 'career', 'income', 'settings', 'money', 'money?t=month', 'money?t=worth', 'money?t=her', 'money?t=both', 'plants', 'feedback'] } }, ['screen'])
+    T('open_screen', 'Navigate the app to a screen so the user sees the result.', { screen: { type: 'string', enum: ['home', 'plan', 'week', 'habits', 'us', 'us?t=notes', 'us?t=know', 'us?t=dates', 'us?t=rewards', 'shop', 'tutor', 'career', 'income', 'settings', 'money', 'money?t=month', 'money?t=worth', 'money?t=her', 'money?t=both', 'chat', 'plants', 'feedback'] } }, ['screen'])
   ];
 }
 function runTool(me, name, a) {
   a = a || {};
   const rate = +S.get('jumana', 'rate', 700);
-  const docOf = c => COLLS[c][0] === 'me' ? me : COLLS[c][0];
+    const docOf = c => COLLS[c][0] === 'me' ? me : COLLS[c][0];
+    const mdoc = a => a.doc === 'jumana' ? HM : M;
   switch (name) {
     case 'add_tasks': { const xs = (a.tasks || []).filter(t => t && t.title); xs.forEach(t => addTask(Object.assign({}, t, { who: t.who || me }))); return `Added ${xs.length} task(s): ${xs.map(t => t.title).join(', ')}`; }
     case 'complete_tasks': { let n = 0; (a.ids || []).forEach(id => { const t = S.item('shared', 'tasks', id); if (t && !t.done) { completeTask(id, me); n++; } }); return `Completed ${n} task(s)`; }
@@ -1653,6 +1674,7 @@ function runTool(me, name, a) {
     case 'add_habit': { S.put('shared', 'habits', { name: a.name, emoji: a.emoji || '⭐', who: a.who || me, days: Array.isArray(a.days) && a.days.length ? a.days.map(Number) : [0, 1, 2, 3, 4, 5, 6] }); return 'Habit added: ' + a.name; }
     case 'add_blocks': { const xs = (a.blocks || []).filter(b => b && mins(b.end) > mins(b.start)); xs.forEach(b => S.put('shared', 'blocks', { who: b.who || me, day: +b.day, start: b.start, end: b.end, title: b.title, kind: KINDS[b.kind] ? b.kind : 'other' })); return `Added ${xs.length} block(s)`; }
     case 'send_love_note': S.put('shared', 'love', { from: me, to: other(me), text: a.text, date: today(), seen: false }); award(me, 'note|' + today(), 5, 2, 'Love note', { quiet: true }); return 'Love note sent';
+        case 'send_message': sendChat(me, a.text); return 'Message sent';
     case 'add_special_day': S.put('shared', 'dates', { title: a.title, date: a.date, yearly: a.yearly !== false, emoji: a.emoji || (a.wedding ? '💍' : '📅'), note: a.note || '', kind: a.wedding ? 'wedding' : '' }); return 'Saved ' + a.title;
     case 'remember': { const m = S.put('shared', 'memories', { about: a.about, by: me, cat: a.cat, text: a.text }); award(me, 'mem|' + m.id, 5, 1, 'Remembered something', { quiet: true }); return 'Remembered: ' + a.text; }
     case 'add_shopping': (a.items || []).forEach(t => S.put('shared', 'shop', { text: t, by: me, done: false })); return 'Added to shopping: ' + (a.items || []).join(', ');
@@ -1665,10 +1687,10 @@ function runTool(me, name, a) {
     }
     case 'delete_items': { if (!COLLS[a.collection]) return 'Unknown collection'; const doc = docOf(a.collection); let n = 0; (a.ids || []).forEach(id => { if (S.item(doc, a.collection, id)) { S.del(doc, a.collection, id); n++; } }); return `Deleted ${n} from ${a.collection}`; }
     case 'set_setting': { const s = SETTINGS[a.key]; if (!s) return 'Unknown setting'; let v = a.value; if (a.key === 'tutor_rate' || a.key === 'income_target') v = +v || 0; if (a.key === 'meals' && typeof v === 'object') v = Object.assign({}, S.get(s[0], s[1], {}), v); S.set(s[0], s[1], v); return 'Set ' + a.key; }
-    case 'log_money': { const x = logTx(me, { type: a.type, amt: a.amount, cat: a.cat, note: a.note, date: a.date, who: a.who, account: a.account }); return `Logged ${a.type} ${lkr(x.amt)} (${catOf(a.type, x.cat)[2]})`; }
-    case 'set_budget': { const m = a.month || month(); const b = Object.assign({}, budgetOf(m) || {}); Object.entries(a.amounts || {}).forEach(([k, v]) => { b[k] = Math.max(0, +v || 0); }); S.set(M, 'budget|' + m, b); return 'Budget updated for ' + m; }
-    case 'pay_debt': return payDebt(me, a.debt_id, a.amount);
-    case 'update_balance': { const c = a.kind === 'investment' ? 'invest' : 'accounts'; const x = S.item(M, c, a.id); if (!x) return 'Not found'; if (c === 'invest') S.put(M, c, Object.assign(x, { value: +a.value, upd: today(), hist: (x.hist || []).concat([[today(), +a.value]]).slice(-24) })); else S.put(M, c, Object.assign(x, { opening: (+a.value || 0) - accountDelta(x.id), bal: +a.value, upd: today() })); return 'Updated ' + x.name; }
+    case 'log_money': { const x = logTx(me, { type: a.type, amt: a.amount, cat: a.cat, note: a.note, date: a.date, who: a.who, account: a.account }, mdoc(a)); return `Logged ${a.type} ${lkr(x.amt)} (${catOf(a.type, x.cat)[2]})`; }
+        case 'set_budget': { const m = a.month || month(), d = mdoc(a); const b = Object.assign({}, budgetOf(m, d) || {}); Object.entries(a.amounts || {}).forEach(([k, v]) => { b[k] = Math.max(0, +v || 0); }); S.set(d, 'budget|' + m, b); return 'Budget updated for ' + m; }
+        case 'pay_debt': return payDebt(me, a.debt_id, a.amount, undefined, mdoc(a));
+        case 'update_balance': { const c = a.kind === 'investment' ? 'invest' : 'accounts', d = mdoc(a); const x = S.item(d, c, a.id); if (!x) return 'Not found'; if (c === 'invest') S.put(d, c, Object.assign(x, { value: +a.value, upd: today(), hist: (x.hist || []).concat([[today(), +a.value]]).slice(-24) })); else S.put(d, c, Object.assign(x, { opening: (+a.value || 0) - accountDelta(x.id, d), bal: +a.value, upd: today() })); return 'Updated ' + x.name; }
     case 'water_plants': { (a.ids || []).forEach(id => careAct(me, id, a.kind || 'water')); return `Logged ${a.kind || 'water'} for ${(a.ids || []).length} plant(s)`; }
     case 'add_need': addNeed(a.text, a.emoji, a.urg); return 'Asked Akmal: ' + a.text;
     case 'open_screen': pendingNav = '#' + a.screen; return 'Opening ' + a.screen;
@@ -1691,6 +1713,8 @@ function snapshot(me) {
     deadlines: S.list('shared', 'deadlines').filter(x => daysUntil(x.date) >= 0).slice(0, 5).map(x => pick(x, ['title', 'date'])),
     remember: S.list('shared', 'memories').filter(m => m.about === you).slice(-10).map(m => m.text),
     money: { step: bs.cur.n + ' ' + bs.cur.title, pct: Math.round(bs.cur.pct * 100), net_worth: Math.round(netWorth()), month_in: monthSum(month(), 'income'), month_out: monthSum(month(), 'expense'), debts: debtsOf().filter(d => +d.bal > 0).map(d => pick(d, ['id', 'name', 'bal'])), accounts: accts().map(a => ({ id: a.id, name: a.name, bal: Math.round(accountBal(a)) })) },
+        jumana_money: { net_worth: Math.round(netWorth(HM)), month_in: monthSum(month(), 'income', null, HM), month_out: monthSum(month(), 'expense', null, HM) },
+        chat: S.list('shared', 'chat').slice(-10).map(m => ({ from: m.from, text: m.text, date: m.date })),
     shopping: S.list('shared', 'shop').filter(x => !x.done).map(x => x.text).slice(0, 15),
     plants_thirsty: S.list('shared', 'plants').filter(p => plantDue(p) <= 0).map(p => ({ id: p.id, n: p.nick || p.common || p.name })),
     students: me === 'jumana' ? S.list('jumana', 'students').map(s => ({ id: s.id, n: s.name })) : undefined
@@ -1790,7 +1814,7 @@ function coach(me) {
 }
 
 // ---------- router ----------
-const ROUTES = { her, feedback: feedbackView, dash: home, plan, week, habits: habitsView, us, coach, oldmore: more, shop, tutor, career, income, settings, money, plants: plantsView, more: moreView, home: todayView };
+const ROUTES = { her, chat: chatView, feedback: feedbackView, dash: home, plan, week, habits: habitsView, us, coach, oldmore: more, shop, tutor, career, income, settings, money, plants: plantsView, more: moreView, home: todayView };
 function render() {
   const me = S.me;
   if (!me) return login();
