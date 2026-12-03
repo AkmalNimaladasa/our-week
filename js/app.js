@@ -1,4 +1,4 @@
-/* Our Week (built 1796277986). Edit src/*.js, then run sh build.sh */
+/* Our Week (built 1796278831). Edit src/*.js, then run sh build.sh */
 (() => {
 /* Our Week v2 — core: helpers, game engine, celebrations, layout. Concatenated by build.sh into js/app.js. */
 'use strict';
@@ -212,7 +212,7 @@ function nav() {
   const cur = { week: 'plan', habits: 'more', us: 'more', feedback: 'more', shop: 'more', tutor: 'more', career: 'more', income: 'more', settings: 'more', plants: 'more' }[view] || view;
   const badge = S.me === 'akmal' ? openNeeds().length : 0;
   const chatBadge = S.list('shared', 'chat').filter(m => m.to === S.me && !m.seen).length;
-  return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}${h === 'her' && badge ? `<em class="nbadge">${badge}</em>` : ''}${h === 'chat' && chatBadge ? `<em class="nbadge">${chatBadge}</em>` : ''}</span><span>${l}</span></a>`).join('') + '</nav>' + (view === 'coach' ? '' : '<a href="#coach" class="fab" aria-label="Ask the coach">✨</a>');
+  return '<nav class="tabs">' + TABS.map(([h, i, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"><span class="ti">${i}${h === 'her' && badge ? `<em class="nbadge">${badge}</em>` : ''}${h === 'chat' && chatBadge ? `<em class="nbadge">${chatBadge}</em>` : ''}</span><span>${l}</span></a>`).join('') + '</nav>' + (view === 'coach' || view === 'chat' ? '' : '<a href="#coach" class="fab" aria-label="Ask the coach">✨</a>');
 }
 function syncLine() {
   if (S.error) return `<span class="warn">${esc(S.error)}</span>`;
