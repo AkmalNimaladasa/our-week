@@ -44,7 +44,7 @@ function coachTools() {
     T('update_balance', 'Set an account balance or investment value.', { kind: { type: 'string', enum: ['account', 'investment'] }, id: str(''), value: num('') }, ['kind', 'id', 'value']),
     T('water_plants', 'Log watering/care for plants.', { ids: arr({ type: 'string' }), kind: { type: 'string', enum: ['water', 'feed', 'prune', 'repot', 'new', 'flower'] } }, ['ids']),
     T('add_need', 'Jumana asks Akmal for something (sends him a notification).', { text: str(''), emoji: str(''), urg: { type: 'string', enum: ['now', 'today', 'week'] } }, ['text']),
-    T('open_screen', 'Navigate the app to a screen so the user sees the result.', { screen: { type: 'string', enum: ['home', 'plan', 'week', 'habits', 'us', 'us?t=notes', 'us?t=know', 'us?t=dates', 'us?t=rewards', 'shop', 'tutor', 'career', 'income', 'settings', 'money', 'money?t=month', 'money?t=worth', 'plants', 'feedback'] } }, ['screen'])
+    T('open_screen', 'Navigate the app to a screen so the user sees the result.', { screen: { type: 'string', enum: ['home', 'plan', 'week', 'habits', 'us', 'us?t=notes', 'us?t=know', 'us?t=dates', 'us?t=rewards', 'shop', 'tutor', 'career', 'income', 'settings', 'money', 'money?t=month', 'money?t=worth', 'money?t=her', 'money?t=both', 'plants', 'feedback'] } }, ['screen'])
   ];
 }
 function runTool(me, name, a) {

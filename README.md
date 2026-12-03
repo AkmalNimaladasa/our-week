@@ -22,6 +22,8 @@ Private, gamified, romantic planner PWA for Akmal and Jumana (v2). It covers the
 ## v3
 - **Purple theme** (light and dark).
 - **Money** tab: Dave Ramsey's 7 Baby Steps for Sri Lanka (LKR: starter fund, debt snowball smallest-first, 3–6 month fund, 15% incl. EPF/ETF, education fund, home, wealth and giving). Also a zero-based monthly budget, a transaction log, accounts, investments (FD/T-bill/unit trust/CSE/gold/EPF) with growth and sparklines, net worth in lakh/crore with history, one-time celebrations and 12 money badges. Stored in the `money` doc.
+- **Jumana's money** (Money → 💜 Jumana): her own full ledger — earnings, spending and net worth (accounts + investments − debts), plus her savings pots. Stored in the `jumana` doc, separate from Akmal's, so her money stays hers to keep.
+- **Combined net worth** (Money → 🤝 Together): Akmal's net worth + Jumana's net worth, with a breakdown and a shared history sparkline.
 - **Plants** (More → Plants): add any plant and the AI writes a Sri Lanka care plan as JSON (water/feed interval, light, tips, problems, pet toxicity). Also a watering schedule, "water all", a care diary, growth stages, plant-parent level and an "Ask the plant expert" chat.
 - **Kind & honest** (Us → 🕊️): structured gentle-start-up feedback (appreciate → I feel… when… → I'd love… → how I can help), a harsh-word nudge, AI "make it kinder", partner reactions ("I'll work on it" adds a task), "ask for feedback", and an AI honest weekly review.
 - **Sound engine**: layered WebAudio synth (ding that climbs a pentatonic scale on quick combos, coins, cash register, fanfare, debt "boom", water). Volume, mute, vibration and test buttons are in Settings.
